@@ -5,6 +5,7 @@ param(
     [int]$PgPort = 5433
 )
 $ErrorActionPreference = 'Stop'
+New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'LongPathsEnabled' -Value 1 -PropertyType DWord -Force | Out-Null
 $jbossCfgDir = Join-Path $PSScriptRoot '..\jboss'
 $svcName = 'PlantillaServer'
 $pgService = 'plantilla-postgres'
@@ -36,8 +37,9 @@ function Invoke-Native([string]$exe, [string[]]$cmdArgs) {
 }
 
 function Expand-Single([string]$zip, [string]$dest) {
-    $tmp = Join-Path $env:TEMP ("plantilla-" + [guid]::NewGuid().ToString('N'))
-    Expand-Archive -Path $zip -DestinationPath $tmp -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $tmp = Join-Path (Split-Path $dest -Qualifier) ("pl" + [guid]::NewGuid().ToString('N').Substring(0, 6))
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
     $inner = Get-ChildItem $tmp | Select-Object -First 1
     Move-Item $inner.FullName $dest
     Remove-Item $tmp -Recurse -Force
@@ -71,12 +73,10 @@ $pgArgs = @(
     '--servicename', $pgService,
     '--serverport', $PgPort,
     '--prefix', $pgDir,
-    '--datadir', $pgData,
-    '--enable-components', 'server,commandlineutils',
-    '--disable-components', 'pgAdmin,stackbuilder'
+    '--datadir', $pgData
 )
 $p = Start-Process -FilePath (Get-Payload 'postgresql-*-windows-x64.exe') -ArgumentList $pgArgs -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "El instalador de PostgreSQL terminó con código $($p.ExitCode)" }
+if ($p.ExitCode -ne 0) { throw "El instalador de PostgreSQL termino con codigo $($p.ExitCode)" }
 
 $psql = Join-Path $pgDir 'bin\psql.exe'
 $isReady = Join-Path $pgDir 'bin\pg_isready.exe'

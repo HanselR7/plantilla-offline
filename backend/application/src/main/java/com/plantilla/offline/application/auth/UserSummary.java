@@ -1,4 +1,6 @@
 package com.plantilla.offline.application.auth;
 
-public record UserSummary() {
+import java.util.UUID;
+
+public record UserSummary(UUID id, String username, String role, boolean disabled) {
 }

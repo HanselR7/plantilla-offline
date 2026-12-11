@@ -1,6 +1,7 @@
 package com.plantilla.offline.application.auth;
 
 import java.util.Optional;
+import java.util.UUID;
 
 public interface AuthUseCase {
     Optional<AuthTokens> login(String username, String password);
@@ -22,4 +23,11 @@ public interface AuthUseCase {
     void resetPassword(String username, String newPassword);
 
     java.util.List<AuthUser> listUsers();
+
+    java.util.List<UserSummary> listAllUsers();
+
+    /** actorId es quien ejecuta la acción. Lanza IllegalArgumentException si la regla no se cumple. */
+    void setDisabled(UUID actorId, UUID targetId, boolean disabled);
+
+    void setRole(UUID actorId, UUID targetId, String role);
 }

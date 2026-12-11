@@ -59,6 +59,7 @@ export default function App() {
                     <ConnectionBadge />
                     {role === 'server' && current.session.user.role === 'ADMIN' && <PairDevicePanel />}
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.username}</Typography.Text>
+                    <Typography.Text style={{ color: '#fff' }}>{current.session.user.role}</Typography.Text>
                     {current.session.user.role === 'ADMIN' && (
                         <Button type="text" title="Usuarios" icon={<TeamOutlined style={{ color: '#fff' }} />}
                             onClick={() => setUsersOpen(true)} />

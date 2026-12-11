@@ -3,6 +3,7 @@ package com.plantilla.offline.adapter.out.persistence.auth;
 import com.plantilla.offline.application.auth.AuthRepository;
 import com.plantilla.offline.application.auth.AuthUser;
 import com.plantilla.offline.application.auth.StoredUser;
+import com.plantilla.offline.application.auth.UserSummary;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -147,5 +148,48 @@ public class AuthJpaAdapter implements AuthRepository {
                         "select id, username, role from app_user where disabled_at is null order by lower(username)")
                 .getResultList();
         return rows.stream().map(r -> toUser((Object[]) r)).toList();
+    }
+
+    @Override
+    public List<UserSummary> listAllUsers() {
+        List<?> rows = em.createNativeQuery(
+                        "select id, username, role, disabled_at from app_user order by lower(username)")
+                .getResultList();
+        return rows.stream().map(r -> {
+            Object[] o = (Object[]) r;
+            return new UserSummary((UUID) o[0], (String) o[1], (String) o[2], o[3] != null);
+        }).toList();
+    }
+
+    @Override
+    public Optional<StoredUser> findUserById(UUID id) {
+        List<?> rows = em.createNativeQuery(
+                        "select id, username, password_hash, role, disabled_at from app_user where id = :id")
+                .setParameter("id", id).getResultList();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        Object[] r = (Object[]) rows.get(0);
+        return Optional.of(new StoredUser((UUID) r[0], (String) r[1], (String) r[2], (String) r[3], r[4] != null));
+    }
+
+    @Override
+    public void setDisabled(UUID userId, boolean disabled) {
+        em.createNativeQuery("update app_user set disabled_at = "
+                        + (disabled ? "now()" : "null") + " where id = :id")
+                .setParameter("id", userId).executeUpdate();
+    }
+
+    @Override
+    public void setRole(UUID userId, String role) {
+        em.createNativeQuery("update app_user set role = :r where id = :id")
+                .setParameter("r", role).setParameter("id", userId).executeUpdate();
+    }
+
+    @Override
+    public long countActiveAdmins() {
+        return ((Number) em.createNativeQuery(
+                        "select count(*) from app_user where role = 'ADMIN' and disabled_at is null")
+                .getSingleResult()).longValue();
     }
 }

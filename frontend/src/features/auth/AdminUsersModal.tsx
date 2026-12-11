@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Form, Input, Modal, Table, message } from 'antd'
-import { listUsers, resetUserPassword } from '../../core/auth/authApi'
+import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tag, message } from 'antd'
+import {
+    createUser, listUsers, resetUserPassword, setUserDisabled, setUserRole,
+} from '../../core/auth/authApi'
 import type { UserSummary } from '../../core/auth/authApi'
+import { useCurrentSession } from '../../core/auth/useCurrentSession'
 
 interface Props {
     apiUrl: string
@@ -9,12 +12,21 @@ interface Props {
     onClose: () => void
 }
 
+interface NewUser {
+    username: string
+    password: string
+    role: 'ADMIN' | 'USER'
+}
+
 export function AdminUsersModal({ apiUrl, open, onClose }: Props) {
+    const me = useCurrentSession()?.session.user.id
     const [users, setUsers] = useState<UserSummary[]>([])
     const [error, setError] = useState<string | null>(null)
-    const [target, setTarget] = useState<UserSummary | null>(null)
+    const [resetTarget, setResetTarget] = useState<UserSummary | null>(null)
+    const [creating, setCreating] = useState(false)
     const [saving, setSaving] = useState(false)
-    const [form] = Form.useForm<{ newPassword: string }>()
+    const [pwdForm] = Form.useForm<{ newPassword: string }>()
+    const [newForm] = Form.useForm<NewUser>()
 
     const load = useCallback(async () => {
         setError(null)
@@ -31,16 +43,16 @@ export function AdminUsersModal({ apiUrl, open, onClose }: Props) {
         return () => clearTimeout(t)
     }, [open, load])
 
-    const reset = async (v: { newPassword: string }) => {
-        if (!target) return
+    const run = async (action: () => Promise<void>, ok: string) => {
         setSaving(true)
         try {
-            await resetUserPassword(apiUrl, target.username, v.newPassword)
-            void message.success(`Contraseña de ${target.username} restablecida`)
-            form.resetFields()
-            setTarget(null)
+            await action()
+            void message.success(ok)
+            await load()
+            return true
         } catch (e) {
             void message.error((e as Error).message)
+            return false
         } finally {
             setSaving(false)
         }
@@ -48,39 +60,114 @@ export function AdminUsersModal({ apiUrl, open, onClose }: Props) {
 
     return (
         <>
-            <Modal title="Usuarios" open={open} onCancel={onClose} footer={null}>
+            <Modal
+                title="Usuarios"
+                open={open}
+                onCancel={onClose}
+                footer={<Button type="primary" onClick={() => setCreating(true)}>Nuevo usuario</Button>}
+                width={640}
+            >
                 {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
                 <Table<UserSummary>
                     rowKey="id"
                     dataSource={users}
                     pagination={false}
+                    scroll={{ x: true }}
                     columns={[
-                        { title: 'Usuario', dataIndex: 'username' },
-                        { title: 'Rol', dataIndex: 'role' },
+                        {
+                            title: 'Usuario',
+                            dataIndex: 'username',
+                            render: (name: string, u) => (
+                                <>{name} {u.disabled && <Tag>Deshabilitado</Tag>}</>
+                            ),
+                        },
+                        {
+                            title: 'Rol',
+                            dataIndex: 'role',
+                            render: (role: 'ADMIN' | 'USER', u) => (
+                                <Select
+                                    value={role}
+                                    size="small"
+                                    style={{ width: 120 }}
+                                    disabled={saving || u.id === me}
+                                    options={[{ value: 'USER', label: 'Usuario' }, { value: 'ADMIN', label: 'Administrador' }]}
+                                    onChange={(r) => void run(() => setUserRole(apiUrl, u.id, r), 'Rol actualizado')}
+                                />
+                            ),
+                        },
                         {
                             title: '',
-                            render: (_, u) => <Button onClick={() => setTarget(u)}>Restablecer clave</Button>,
+                            render: (_, u) => (
+                                <Space>
+                                    <Button size="small" onClick={() => setResetTarget(u)}>Restablecer clave</Button>
+                                    <Button
+                                        size="small"
+                                        danger={!u.disabled}
+                                        disabled={saving || u.id === me}
+                                        onClick={() => void run(
+                                            () => setUserDisabled(apiUrl, u.id, !u.disabled),
+                                            u.disabled ? 'Usuario habilitado' : 'Usuario deshabilitado',
+                                        )}
+                                    >
+                                        {u.disabled ? 'Habilitar' : 'Deshabilitar'}
+                                    </Button>
+                                </Space>
+                            ),
                         },
                     ]}
                 />
             </Modal>
+
             <Modal
-                title={`Nueva contraseña para ${target?.username ?? ''}`}
-                open={target !== null}
-                onCancel={() => setTarget(null)}
-                onOk={() => form.validateFields().then(reset)}
+                title={`Nueva contraseña para ${resetTarget?.username ?? ''}`}
+                open={resetTarget !== null}
+                onCancel={() => setResetTarget(null)}
+                onOk={() => pwdForm.validateFields().then(async (v) => {
+                    if (resetTarget && await run(() => resetUserPassword(apiUrl, resetTarget.username, v.newPassword), 'Contraseña restablecida')) {
+                        pwdForm.resetFields()
+                        setResetTarget(null)
+                    }
+                })}
                 confirmLoading={saving}
                 okText="Restablecer"
                 cancelText="Cancelar"
                 destroyOnHidden
             >
-                <Form form={form} layout="vertical">
-                    <Form.Item
-                        name="newPassword"
-                        label="Contraseña nueva"
-                        rules={[{ required: true, min: 8, max: 128, message: 'Entre 8 y 128 caracteres' }]}
-                    >
+                <Form form={pwdForm} layout="vertical">
+                    <Form.Item name="newPassword" label="Contraseña nueva"
+                        rules={[{ required: true, min: 8, max: 128, message: 'Entre 8 y 128 caracteres' }]}>
                         <Input.Password autoComplete="new-password" />
+                    </Form.Item>
+                </Form>
+            </Modal>
+
+            <Modal
+                title="Nuevo usuario"
+                open={creating}
+                onCancel={() => setCreating(false)}
+                onOk={() => newForm.validateFields().then(async (v) => {
+                    if (await run(() => createUser(apiUrl, v.username, v.password, v.role), 'Usuario creado')) {
+                        newForm.resetFields()
+                        setCreating(false)
+                    }
+                })}
+                confirmLoading={saving}
+                okText="Crear"
+                cancelText="Cancelar"
+                destroyOnHidden
+            >
+                <Form form={newForm} layout="vertical" initialValues={{ role: 'USER' }}>
+                    <Form.Item name="username" label="Usuario"
+                        extra="3 a 64 caracteres: letras, números, punto, guion o guion bajo"
+                        rules={[{ required: true, pattern: /^[A-Za-z0-9._-]{3,64}$/, message: 'Usuario no válido' }]}>
+                        <Input autoComplete="off" />
+                    </Form.Item>
+                    <Form.Item name="password" label="Contraseña"
+                        rules={[{ required: true, min: 8, max: 128, message: 'Entre 8 y 128 caracteres' }]}>
+                        <Input.Password autoComplete="new-password" />
+                    </Form.Item>
+                    <Form.Item name="role" label="Rol">
+                        <Select options={[{ value: 'USER', label: 'Usuario' }, { value: 'ADMIN', label: 'Administrador' }]} />
                     </Form.Item>
                 </Form>
             </Modal>

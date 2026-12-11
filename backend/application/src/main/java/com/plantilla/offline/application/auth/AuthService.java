@@ -165,4 +165,47 @@ public class AuthService implements AuthUseCase {
             throw new IllegalArgumentException("La contraseña debe tener entre 8 y 128 caracteres");
         }
     }
+
+    @Override
+    public java.util.List<UserSummary> listAllUsers() {
+        return repository.listAllUsers();
+    }
+
+    @Override
+    public void setDisabled(UUID actorId, UUID targetId, boolean disabled) {
+        StoredUser target = repository.findUserById(targetId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        if (disabled) {
+            if (actorId.equals(targetId)) {
+                throw new IllegalArgumentException("No puedes deshabilitar tu propia cuenta");
+            }
+            if (ROLE_ADMIN.equals(target.role()) && !target.disabled() && repository.countActiveAdmins() <= 1) {
+                throw new IllegalArgumentException("Debe quedar al menos un administrador activo");
+            }
+        }
+        repository.setDisabled(targetId, disabled);
+        if (disabled) {
+            repository.revokeSessionsOfUser(targetId, null);
+        }
+    }
+
+    @Override
+    public void setRole(UUID actorId, UUID targetId, String role) {
+        String r = role == null ? "" : role.trim().toUpperCase();
+        if (!r.equals(ROLE_ADMIN) && !r.equals(ROLE_USER)) {
+            throw new IllegalArgumentException("Rol inválido (use ADMIN o USER)");
+        }
+        StoredUser target = repository.findUserById(targetId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        if (actorId.equals(targetId) && !ROLE_ADMIN.equals(r)) {
+            throw new IllegalArgumentException("No puedes quitarte el rol de administrador");
+        }
+        if (ROLE_ADMIN.equals(target.role()) && !ROLE_ADMIN.equals(r)
+                && !target.disabled() && repository.countActiveAdmins() <= 1) {
+            throw new IllegalArgumentException("Debe quedar al menos un administrador activo");
+        }
+        repository.setRole(targetId, r);
+        // Las sesiones guardan el rol vigente al consultarse, pero se cierran por seguridad.
+        repository.revokeSessionsOfUser(targetId, null);
+    }
 }

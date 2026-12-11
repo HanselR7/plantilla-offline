@@ -32,4 +32,14 @@ public interface AuthRepository {
     Optional<UUID> findSessionIdByAccessHash(String accessHash);
 
     List<AuthUser> listUsers();
+
+    List<UserSummary> listAllUsers();
+
+    Optional<StoredUser> findUserById(UUID id);
+
+    void setDisabled(UUID userId, boolean disabled);
+
+    void setRole(UUID userId, String role);
+
+    long countActiveAdmins();
 }

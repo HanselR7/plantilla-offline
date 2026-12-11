@@ -179,7 +179,49 @@ public class AuthResource {
     @Path("/users")
     @RequireRole("ADMIN")
     public Response listUsers() {
-        return Response.ok(auth.listUsers().stream().map(this::userBody).toList()).build();
+        return Response.ok(auth.listAllUsers().stream().map(u -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", u.id().toString());
+            m.put("username", u.username());
+            m.put("role", u.role());
+            m.put("disabled", u.disabled());
+            return m;
+        }).toList()).build();
+    }
+
+    public record DisabledRequest(boolean disabled) {
+    }
+
+    public record RoleRequest(String role) {
+    }
+
+    @POST
+    @Path("/users/{id}/disabled")
+    @RequireRole("ADMIN")
+    public Response setDisabled(@jakarta.ws.rs.PathParam("id") java.util.UUID id, DisabledRequest req,
+                                @HeaderParam(HttpHeaders.AUTHORIZATION) String header) {
+        return runAdminAction(header, actor -> auth.setDisabled(actor.id(), id, req != null && req.disabled()));
+    }
+
+    @POST
+    @Path("/users/{id}/role")
+    @RequireRole("ADMIN")
+    public Response setRole(@jakarta.ws.rs.PathParam("id") java.util.UUID id, RoleRequest req,
+                            @HeaderParam(HttpHeaders.AUTHORIZATION) String header) {
+        return runAdminAction(header, actor -> auth.setRole(actor.id(), id, req == null ? null : req.role()));
+    }
+
+    private Response runAdminAction(String header, java.util.function.Consumer<AuthUser> action) {
+        AuthUser actor = auth.authenticate(AuthFilter.bearer(header)).orElse(null);
+        if (actor == null) {
+            return Response.status(Response.Status.UNAUTHORIZED).build();
+        }
+        try {
+            action.accept(actor);
+            return Response.noContent().build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
+        }
     }
 
     @POST

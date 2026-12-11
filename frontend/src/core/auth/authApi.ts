@@ -47,6 +47,7 @@ export interface UserSummary {
     id: string
     username: string
     role: 'ADMIN' | 'USER'
+    disabled: boolean
 }
 
 export async function listUsers(apiUrl: string): Promise<UserSummary[]> {
@@ -54,6 +55,30 @@ export async function listUsers(apiUrl: string): Promise<UserSummary[]> {
     if (!res.ok) throw new Error('No se pudo cargar la lista de usuarios')
     return (await res.json()) as UserSummary[]
 }
+
+export async function createUser(apiUrl: string, username: string, password: string, role: 'ADMIN' | 'USER'): Promise<void> {
+    const res = await authFetch(`${apiUrl}/auth/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password, role }),
+    })
+    if (!res.ok) throw new Error((await res.text()) || 'No se pudo crear el usuario')
+}
+
+async function post(apiUrl: string, path: string, body: unknown, fallback: string): Promise<void> {
+    const res = await authFetch(`${apiUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    })
+    if (!res.ok) throw new Error((await res.text()) || fallback)
+}
+
+export const setUserDisabled = (apiUrl: string, id: string, disabled: boolean) =>
+    post(apiUrl, `/auth/users/${id}/disabled`, { disabled }, 'No se pudo cambiar el estado')
+
+export const setUserRole = (apiUrl: string, id: string, role: 'ADMIN' | 'USER') =>
+    post(apiUrl, `/auth/users/${id}/role`, { role }, 'No se pudo cambiar el rol')
 
 export async function resetUserPassword(apiUrl: string, username: string, newPassword: string): Promise<void> {
     const res = await authFetch(`${apiUrl}/auth/users/${encodeURIComponent(username)}/password`, {

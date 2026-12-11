@@ -88,3 +88,27 @@ export async function resetUserPassword(apiUrl: string, username: string, newPas
     })
     if (!res.ok) throw new Error((await res.text()) || 'No se pudo restablecer la contraseña')
 }
+
+export interface SetupStatus {
+    needsSetup: boolean
+    tokenRequired: boolean
+}
+
+export async function fetchSetupStatus(apiUrl: string): Promise<SetupStatus> {
+    const res = await fetch(`${apiUrl}/auth/setup`)
+    if (!res.ok) throw new Error('No se pudo consultar el estado del sistema')
+    return (await res.json()) as SetupStatus
+}
+
+export async function setupAdmin(
+    apiUrl: string, username: string, password: string, setupToken?: string,
+): Promise<void> {
+    const res = await fetch(`${apiUrl}/auth/setup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password, setupToken }),
+    })
+    if (res.status === 429) throw new Error('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.')
+    if (!res.ok) throw new Error((await res.text()) || 'No se pudo completar la configuración')
+    await login(apiUrl, username, password)
+}

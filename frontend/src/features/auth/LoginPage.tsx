@@ -1,7 +1,9 @@
-import { useState } from 'react'
 import { Alert, Button, Card, Form, Input, Typography } from 'antd'
-import { login } from '../../core/auth/authApi'
 import { useConnectionStore } from '../../core/connectivity/useConnectionStore'
+import { useEffect, useState } from 'react'  // suma useEffect
+import { fetchSetupStatus, login } from '../../core/auth/authApi'
+import type { SetupStatus } from '../../core/auth/authApi'
+import { FirstAdminForm } from './FirstAdminForm'
 import './LoginPage.scss'
 
 interface Values {
@@ -21,6 +23,16 @@ export function LoginPage() {
     const mode = useConnectionStore((s) => s.mode)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [setup, setSetup] = useState<SetupStatus | null>(null)
+
+    useEffect(() => {
+        if (!apiUrl) return
+        let cancelled = false
+        void fetchSetupStatus(apiUrl)
+            .then((s) => { if (!cancelled) setSetup(s) })
+            .catch(() => { /* sin conexión: se muestra el login normal */ })
+        return () => { cancelled = true }
+    }, [apiUrl])
 
     const onFinish = async (values: Values) => {
         if (!apiUrl) return
@@ -33,6 +45,10 @@ export function LoginPage() {
         } finally {
             setLoading(false)
         }
+    }
+
+    if (apiUrl && setup?.needsSetup) {
+        return <FirstAdminForm apiUrl={apiUrl} tokenRequired={setup.tokenRequired} />
     }
 
     return (

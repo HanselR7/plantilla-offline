@@ -11,7 +11,6 @@ if (Test-Path $OutFile) { throw "Ya existe $OutFile; no se sobrescribe." }
 
 @"
 PLANTILLA_DB_PASSWORD=$(New-Secret)
-PLANTILLA_ADMIN_PASSWORD=$(New-Secret 12)
 PLANTILLA_KEYSTORE_PASSWORD=$(New-Secret)
 "@ | Set-Content -Path $OutFile -Encoding ascii
 

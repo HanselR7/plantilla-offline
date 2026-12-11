@@ -7,8 +7,9 @@ import java.util.UUID;
 
 public interface AuthRepository {
     long countUsers();
-
     Optional<StoredUser> findUser(String username);
+
+    boolean createFirstAdmin(UUID id, String username, String passwordHash);
 
     void createUser(UUID id, String username, String passwordHash, String role);
 

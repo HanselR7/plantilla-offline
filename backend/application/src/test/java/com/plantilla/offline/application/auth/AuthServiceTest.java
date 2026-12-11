@@ -97,24 +97,6 @@ class AuthServiceTest {
     }
 
     @Test
-    void ensureAdminNoHaceNadaSiYaHayUsuarios() {
-        when(repo.countUsers()).thenReturn(1L);
-
-        assertTrue(service.ensureAdmin(null).isEmpty());
-        verify(repo, never()).createUser(any(), anyString(), anyString(), anyString());
-    }
-
-    @Test
-    void ensureAdminGeneraClaveSiNoSeConfigura() {
-        when(repo.countUsers()).thenReturn(0L);
-
-        Optional<String> generated = service.ensureAdmin(null);
-
-        assertTrue(generated.isPresent());
-        verify(repo).createUser(any(), anyString(), anyString(), anyString());
-    }
-
-    @Test
     void cambiarClaveConLaActualIncorrectaDevuelveFalse() {
         when(repo.findUser("ana")).thenReturn(Optional.of(user(false)));
 
@@ -200,5 +182,37 @@ class AuthServiceTest {
     @Test
     void elRolDebeSerValido() {
         assertThrows(IllegalArgumentException.class, () -> service.setRole(UUID.randomUUID(), UUID.randomUUID(), "ROOT"));
+    }
+
+    @Test
+    void needsSetupDependeDeSiHayUsuarios() {
+        when(repo.countUsers()).thenReturn(0L);
+        assertTrue(service.needsSetup());
+        when(repo.countUsers()).thenReturn(2L);
+        assertFalse(service.needsSetup());
+    }
+
+    @Test
+    void setupCreaElPrimerAdmin() {
+        when(repo.createFirstAdmin(any(), anyString(), anyString())).thenReturn(true);
+
+        AuthUser admin = service.setupAdmin("jefe", "ClaveLarga123");
+
+        assertEquals("ADMIN", admin.role());
+        assertEquals("jefe", admin.username());
+    }
+
+    @Test
+    void setupFallaSiYaHayUsuarios() {
+        when(repo.createFirstAdmin(any(), anyString(), anyString())).thenReturn(false);
+
+        assertThrows(IllegalStateException.class, () -> service.setupAdmin("jefe", "ClaveLarga123"));
+    }
+
+    @Test
+    void setupValidaUsuarioYClave() {
+        assertThrows(IllegalArgumentException.class, () -> service.setupAdmin("a b", "ClaveLarga123"));
+        assertThrows(IllegalArgumentException.class, () -> service.setupAdmin("jefe", "corta"));
+        verify(repo, never()).createFirstAdmin(any(), anyString(), anyString());
     }
 }

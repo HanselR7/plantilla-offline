@@ -192,4 +192,19 @@ public class AuthJpaAdapter implements AuthRepository {
                         "select count(*) from app_user where role = 'ADMIN' and disabled_at is null")
                 .getSingleResult()).longValue();
     }
+
+    @Override
+    public boolean createFirstAdmin(UUID id, String username, String passwordHash) {
+        // El candado evita que dos peticiones simultáneas pasen la comprobación a la vez.
+        em.createNativeQuery("select count(*) from (select pg_advisory_xact_lock(727001)) t").getSingleResult();
+        int rows = em.createNativeQuery(
+                        "insert into app_user (id, username, password_hash, role) "
+                                + "select cast(:id as uuid), cast(:u as varchar), cast(:p as varchar), 'ADMIN' "
+                                + "where not exists (select 1 from app_user)")
+                .setParameter("id", id)
+                .setParameter("u", username)
+                .setParameter("p", passwordHash)
+                .executeUpdate();
+        return rows == 1;
+    }
 }

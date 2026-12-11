@@ -83,20 +83,6 @@ public class AuthService implements AuthUseCase {
     }
 
     @Override
-    public Optional<String> ensureAdmin(String configuredPassword) {
-        if (repository.countUsers() > 0) {
-            return Optional.empty();
-        }
-        boolean generated = configuredPassword == null || configuredPassword.isBlank();
-        String password = generated ? randomToken().substring(0, 16) : configuredPassword;
-        if (password.length() < MIN_PASSWORD) {
-            throw new IllegalStateException("La contraseña del administrador debe tener al menos 8 caracteres");
-        }
-        repository.createUser(Uuid7.next(), "admin", PasswordHasher.hash(password), ROLE_ADMIN);
-        return generated ? Optional.of(password) : Optional.empty();
-    }
-
-    @Override
     public AuthUser createUser(String username, String password, String role) {
         String name = username == null ? "" : username.trim();
         if (!USERNAME.matcher(name).matches()) {
@@ -207,5 +193,25 @@ public class AuthService implements AuthUseCase {
         repository.setRole(targetId, r);
         // Las sesiones guardan el rol vigente al consultarse, pero se cierran por seguridad.
         repository.revokeSessionsOfUser(targetId, null);
+    }
+
+    @Override
+    public boolean needsSetup() {
+        return repository.countUsers() == 0;
+    }
+
+    @Override
+    public AuthUser setupAdmin(String username, String password) {
+        String name = username == null ? "" : username.trim();
+        if (!USERNAME.matcher(name).matches()) {
+            throw new IllegalArgumentException(
+                    "El usuario debe tener de 3 a 64 caracteres: letras, números, punto, guion o guion bajo");
+        }
+        validatePassword(password);
+        UUID id = Uuid7.next();
+        if (!repository.createFirstAdmin(id, name, PasswordHasher.hash(password))) {
+            throw new IllegalStateException("La configuración inicial ya se realizó");
+        }
+        return new AuthUser(id, name, ROLE_ADMIN);
     }
 }

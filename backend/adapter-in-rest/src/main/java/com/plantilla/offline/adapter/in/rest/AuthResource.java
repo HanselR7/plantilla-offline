@@ -238,4 +238,58 @@ public class AuthResource {
             return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
         }
     }
+
+    public record SetupRequest(String username, String password, String setupToken) {
+    }
+
+    private static final String SETUP_TOKEN = blankToNull(System.getProperty("plantilla.setup.token",
+            System.getenv("PLANTILLA_SETUP_TOKEN")));
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    @GET
+    @Path("/setup")
+    @Public
+    public Response setupStatus() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("needsSetup", auth.needsSetup());
+        body.put("tokenRequired", SETUP_TOKEN != null);
+        return Response.ok(body).build();
+    }
+
+    @POST
+    @Path("/setup")
+    @Public
+    public Response setup(SetupRequest req) {
+        if (req == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+        String ip = clientIp();
+        long wait = LoginThrottle.retryAfterSeconds("setup", ip);
+        if (wait > 0) {
+            return Response.status(429).header("Retry-After", wait)
+                    .entity("Demasiados intentos. Espera unos minutos.").build();
+        }
+        if (!auth.needsSetup()) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity("La configuración inicial ya se realizó").build();
+        }
+        if (SETUP_TOKEN != null && !java.security.MessageDigest.isEqual(
+                SETUP_TOKEN.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                (req.setupToken() == null ? "" : req.setupToken().trim())
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            LoginThrottle.recordFailure("setup", ip);
+            return Response.status(Response.Status.FORBIDDEN).entity("Código de configuración incorrecto").build();
+        }
+        try {
+            AuthUser admin = auth.setupAdmin(req.username(), req.password());
+            return Response.status(Response.Status.CREATED).entity(userBody(admin)).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
+        } catch (IllegalStateException e) {
+            return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
+        }
+    }
 }

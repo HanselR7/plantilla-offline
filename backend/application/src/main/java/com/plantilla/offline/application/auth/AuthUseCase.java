@@ -12,9 +12,6 @@ public interface AuthUseCase {
 
     void logout(String accessToken);
 
-    /** Crea el administrador inicial si no hay usuarios. Devuelve la clave solo si la generó. */
-    Optional<String> ensureAdmin(String configuredPassword);
-
     AuthUser createUser(String username, String password, String role);
 
     /** false si la contraseña actual no coincide. Lanza IllegalArgumentException si la nueva no es válida. */
@@ -30,4 +27,9 @@ public interface AuthUseCase {
     void setDisabled(UUID actorId, UUID targetId, boolean disabled);
 
     void setRole(UUID actorId, UUID targetId, String role);
+
+    boolean needsSetup();
+
+    /** Lanza IllegalArgumentException si los datos no son válidos, IllegalStateException si ya hay usuarios. */
+    AuthUser setupAdmin(String username, String password);
 }

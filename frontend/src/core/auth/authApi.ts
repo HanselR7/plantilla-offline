@@ -10,6 +10,7 @@ export async function login(apiUrl: string, username: string, password: string):
         body: JSON.stringify({ username, password }),
     })
     if (res.status === 401) throw new Error('Usuario o contraseña incorrectos')
+    if (res.status === 429) throw new Error('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.')
     if (!res.ok) throw new Error('No se pudo iniciar sesión')
     const body = (await res.json()) as Session
     const session: Session = {
@@ -30,4 +31,35 @@ export async function logout(apiUrl: string): Promise<void> {
     useAuthStore.getState().clearSession(apiUrl)
     // Los datos copiados para uso offline no deben quedar al alcance de la siguiente persona.
     await snapshotDb.clear()
+}
+
+export async function changePassword(apiUrl: string, currentPassword: string, newPassword: string): Promise<void> {
+    const res = await authFetch(`${apiUrl}/auth/password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+    })
+    if (res.status === 429) throw new Error('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.')
+    if (!res.ok) throw new Error((await res.text()) || 'No se pudo cambiar la contraseña')
+}
+
+export interface UserSummary {
+    id: string
+    username: string
+    role: 'ADMIN' | 'USER'
+}
+
+export async function listUsers(apiUrl: string): Promise<UserSummary[]> {
+    const res = await authFetch(`${apiUrl}/auth/users`)
+    if (!res.ok) throw new Error('No se pudo cargar la lista de usuarios')
+    return (await res.json()) as UserSummary[]
+}
+
+export async function resetUserPassword(apiUrl: string, username: string, newPassword: string): Promise<void> {
+    const res = await authFetch(`${apiUrl}/auth/users/${encodeURIComponent(username)}/password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword }),
+    })
+    if (!res.ok) throw new Error((await res.text()) || 'No se pudo restablecer la contraseña')
 }

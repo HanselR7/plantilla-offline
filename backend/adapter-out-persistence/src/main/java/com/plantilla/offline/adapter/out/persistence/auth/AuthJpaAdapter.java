@@ -112,4 +112,40 @@ public class AuthJpaAdapter implements AuthRepository {
     private AuthUser toUser(Object[] r) {
         return new AuthUser((UUID) r[0], (String) r[1], (String) r[2]);
     }
+
+    @Override
+    public void updatePassword(UUID userId, String passwordHash) {
+        em.createNativeQuery("update app_user set password_hash = :h where id = :id")
+                .setParameter("h", passwordHash)
+                .setParameter("id", userId)
+                .executeUpdate();
+    }
+
+    @Override
+    public Optional<UUID> findSessionIdByAccessHash(String accessHash) {
+        List<?> rows = em.createNativeQuery("select id from auth_session where access_hash = :h")
+                .setParameter("h", accessHash).getResultList();
+        return rows.isEmpty() ? Optional.empty() : Optional.of((UUID) rows.get(0));
+    }
+
+    @Override
+    public void revokeSessionsOfUser(UUID userId, UUID exceptSessionId) {
+        if (exceptSessionId == null) {
+            em.createNativeQuery("update auth_session set revoked_at = now() "
+                            + "where user_id = :u and revoked_at is null")
+                    .setParameter("u", userId).executeUpdate();
+        } else {
+            em.createNativeQuery("update auth_session set revoked_at = now() "
+                            + "where user_id = :u and revoked_at is null and id <> :s")
+                    .setParameter("u", userId).setParameter("s", exceptSessionId).executeUpdate();
+        }
+    }
+
+    @Override
+    public List<AuthUser> listUsers() {
+        List<?> rows = em.createNativeQuery(
+                        "select id, username, role from app_user where disabled_at is null order by lower(username)")
+                .getResultList();
+        return rows.stream().map(r -> toUser((Object[]) r)).toList();
+    }
 }

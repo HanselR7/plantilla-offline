@@ -132,4 +132,37 @@ public class AuthService implements AuthUseCase {
             throw new IllegalStateException(e);
         }
     }
+
+    @Override
+    public boolean changePassword(String username, String accessToken, String currentPassword, String newPassword) {
+        validatePassword(newPassword);
+        StoredUser user = repository.findUser(username == null ? "" : username).orElse(null);
+        if (user == null || !PasswordHasher.verify(currentPassword == null ? "" : currentPassword, user.passwordHash())) {
+            return false;
+        }
+        UUID current = repository.findSessionIdByAccessHash(sha256(accessToken)).orElse(null);
+        repository.updatePassword(user.id(), PasswordHasher.hash(newPassword));
+        repository.revokeSessionsOfUser(user.id(), current);
+        return true;
+    }
+
+    @Override
+    public void resetPassword(String username, String newPassword) {
+        validatePassword(newPassword);
+        StoredUser user = repository.findUser(username == null ? "" : username)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        repository.updatePassword(user.id(), PasswordHasher.hash(newPassword));
+        repository.revokeSessionsOfUser(user.id(), null);
+    }
+
+    @Override
+    public java.util.List<AuthUser> listUsers() {
+        return repository.listUsers();
+    }
+
+    private static void validatePassword(String password) {
+        if (password == null || password.length() < MIN_PASSWORD || password.length() > 128) {
+            throw new IllegalArgumentException("La contraseña debe tener entre 8 y 128 caracteres");
+        }
+    }
 }

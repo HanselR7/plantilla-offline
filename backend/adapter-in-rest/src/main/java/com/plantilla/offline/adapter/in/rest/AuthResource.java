@@ -18,12 +18,17 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.core.Context;
 
 @Path("/auth")
 @RequestScoped
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class AuthResource {
+
+    @Context
+    private HttpServletRequest request;
 
     public record LoginRequest(String username, String password) {
     }
@@ -44,10 +49,31 @@ public class AuthResource {
         if (req == null) {
             return Response.status(Response.Status.BAD_REQUEST).build();
         }
+        String ip = clientIp();
+        long wait = LoginThrottle.retryAfterSeconds(req.username(), ip);
+        if (wait > 0) {
+            return Response.status(429).header("Retry-After", wait)
+                    .entity("Demasiados intentos. Espera unos minutos.").build();
+        }
         return auth.login(req.username(), req.password())
-                .map(t -> Response.ok(tokensBody(t)).build())
-                .orElse(Response.status(Response.Status.UNAUTHORIZED)
-                        .entity("Usuario o contraseña incorrectos").build());
+                .map(t -> {
+                    LoginThrottle.clear(req.username(), ip);
+                    return Response.ok(tokensBody(t)).build();
+                })
+                .orElseGet(() -> {
+                    LoginThrottle.recordFailure(req.username(), ip);
+                    return Response.status(Response.Status.UNAUTHORIZED)
+                            .entity("Usuario o contraseña incorrectos").build();
+                });
+    }
+
+    /** Detrás de Cloud Run la IP real llega en X-Forwarded-For (primer valor). */
+    private String clientIp() {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 
     @POST
@@ -109,5 +135,65 @@ public class AuthResource {
         body.put("username", u.username());
         body.put("role", u.role());
         return body;
+    }
+
+    public record ChangePasswordRequest(String currentPassword, String newPassword) {
+    }
+
+    public record ResetPasswordRequest(String newPassword) {
+    }
+
+    @POST
+    @Path("/password")
+    public Response changePassword(ChangePasswordRequest req,
+                                   @HeaderParam(HttpHeaders.AUTHORIZATION) String header) {
+        String token = AuthFilter.bearer(header);
+        if (req == null || token == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+        AuthUser user = auth.authenticate(token).orElse(null);
+        if (user == null) {
+            return Response.status(Response.Status.UNAUTHORIZED).build();
+        }
+        String ip = clientIp();
+        long wait = LoginThrottle.retryAfterSeconds(user.username(), ip);
+        if (wait > 0) {
+            return Response.status(429).header("Retry-After", wait)
+                    .entity("Demasiados intentos. Espera unos minutos.").build();
+        }
+        try {
+            if (!auth.changePassword(user.username(), token, req.currentPassword(), req.newPassword())) {
+                LoginThrottle.recordFailure(user.username(), ip);
+                // 400 y no 401: el cliente reintentaría un 401 renovando el token.
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity("La contraseña actual es incorrecta").build();
+            }
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
+        }
+        LoginThrottle.clear(user.username(), ip);
+        return Response.noContent().build();
+    }
+
+    @GET
+    @Path("/users")
+    @RequireRole("ADMIN")
+    public Response listUsers() {
+        return Response.ok(auth.listUsers().stream().map(this::userBody).toList()).build();
+    }
+
+    @POST
+    @Path("/users/{username}/password")
+    @RequireRole("ADMIN")
+    public Response resetPassword(@jakarta.ws.rs.PathParam("username") String username, ResetPasswordRequest req) {
+        if (req == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+        try {
+            auth.resetPassword(username, req.newPassword());
+            return Response.noContent().build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
+        }
     }
 }

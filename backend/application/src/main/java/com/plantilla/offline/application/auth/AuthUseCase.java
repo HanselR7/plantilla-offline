@@ -15,4 +15,11 @@ public interface AuthUseCase {
     Optional<String> ensureAdmin(String configuredPassword);
 
     AuthUser createUser(String username, String password, String role);
+
+    /** false si la contraseña actual no coincide. Lanza IllegalArgumentException si la nueva no es válida. */
+    boolean changePassword(String username, String accessToken, String currentPassword, String newPassword);
+
+    void resetPassword(String username, String newPassword);
+
+    java.util.List<AuthUser> listUsers();
 }

@@ -1,6 +1,7 @@
 package com.plantilla.offline.application.auth;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,4 +23,13 @@ public interface AuthRepository {
                                      Instant newRefreshExpiresAt);
 
     void revokeByAccessHash(String accessHash);
+
+    void updatePassword(UUID userId, String passwordHash);
+
+    /** Cierra las sesiones del usuario salvo la indicada (puede ser null). */
+    void revokeSessionsOfUser(UUID userId, UUID exceptSessionId);
+
+    Optional<UUID> findSessionIdByAccessHash(String accessHash);
+
+    List<AuthUser> listUsers();
 }

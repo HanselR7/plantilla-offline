@@ -12,6 +12,10 @@ import { PairDevicePanel } from '../features/setup/PairDevicePanel'
 import { SetupWizard } from '../features/setup/SetupWizard'
 import { ConnectionBadge } from '../shared/components/ConnectionBadge'
 import { PendingBadge } from '../shared/components/PendingBadge'
+import { useState } from 'react'  // agrega useState al import de react existente
+import { KeyOutlined, TeamOutlined } from '@ant-design/icons'  // junto a los iconos existentes
+import { ChangePasswordModal } from '../features/auth/ChangePasswordModal'
+import { AdminUsersModal } from '../features/auth/AdminUsersModal'
 
 const { Header, Content } = Layout
 
@@ -20,6 +24,8 @@ export default function App() {
     const role = useSettingsStore((s) => s.role)
     const reset = useSettingsStore((s) => s.reset)
     const current = useCurrentSession()
+    const [pwdOpen, setPwdOpen] = useState(false)
+    const [usersOpen, setUsersOpen] = useState(false)
 
     useEffect(() => start(), [start])
     useOfflineSync()
@@ -53,6 +59,12 @@ export default function App() {
                     <ConnectionBadge />
                     {role === 'server' && current.session.user.role === 'ADMIN' && <PairDevicePanel />}
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.username}</Typography.Text>
+                    {current.session.user.role === 'ADMIN' && (
+                        <Button type="text" title="Usuarios" icon={<TeamOutlined style={{ color: '#fff' }} />}
+                            onClick={() => setUsersOpen(true)} />
+                    )}
+                    <Button type="text" title="Cambiar contraseña" icon={<KeyOutlined style={{ color: '#fff' }} />}
+                        onClick={() => setPwdOpen(true)} />
                     <Button
                         type="text"
                         title="Cerrar sesión"
@@ -71,6 +83,8 @@ export default function App() {
             <Content style={{ padding: 24 }}>
                 <NotasPage />
             </Content>
+            <ChangePasswordModal apiUrl={current.apiUrl} open={pwdOpen} onClose={() => setPwdOpen(false)} />
+            <AdminUsersModal apiUrl={current.apiUrl} open={usersOpen} onClose={() => setUsersOpen(false)} />
         </Layout>
     )
 }

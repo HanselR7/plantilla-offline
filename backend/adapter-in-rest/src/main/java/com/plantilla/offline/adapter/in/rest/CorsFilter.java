@@ -25,12 +25,22 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
         }
     }
 
+    private static final java.util.Set<String> ALLOWED = java.util.Arrays.stream(
+                    System.getProperty("plantilla.cors.origins",
+                            System.getenv().getOrDefault("PLANTILLA_CORS_ORIGINS", "")).split(","))
+            .map(String::trim).filter(s -> !s.isEmpty())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) throws IOException {
-        response.getHeaders().putSingle("Access-Control-Allow-Origin", "*");
-        response.getHeaders().putSingle("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        response.getHeaders().putSingle("Access-Control-Allow-Headers",
-                "Content-Type, Authorization, Idempotency-Key");
-        response.getHeaders().putSingle("Access-Control-Max-Age", "86400");
+        String origin = request.getHeaderString("Origin");
+        if (origin != null && ALLOWED.contains(origin)) {
+            response.getHeaders().putSingle("Access-Control-Allow-Origin", origin);
+            response.getHeaders().putSingle("Vary", "Origin");
+            response.getHeaders().putSingle("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+            response.getHeaders().putSingle("Access-Control-Allow-Headers",
+                    "Content-Type, Authorization, Idempotency-Key, X-Installation-Id");
+            response.getHeaders().putSingle("Access-Control-Max-Age", "86400");
+        }
     }
 }

@@ -15,6 +15,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
 class AuthServiceTest {
 
     private AuthRepository repo;
@@ -109,5 +112,50 @@ class AuthServiceTest {
 
         assertTrue(generated.isPresent());
         verify(repo).createUser(any(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void cambiarClaveConLaActualIncorrectaDevuelveFalse() {
+        when(repo.findUser("ana")).thenReturn(Optional.of(user(false)));
+
+        assertFalse(service.changePassword("ana", "tok", "mala", "NuevaClave123"));
+        verify(repo, never()).updatePassword(any(), anyString());
+    }
+
+    @Test
+    void cambiarClaveActualizaYCierraLasOtrasSesiones() {
+        StoredUser u = user(false);
+        UUID sid = UUID.randomUUID();
+        when(repo.findSessionIdByAccessHash(anyString())).thenReturn(Optional.of(sid));
+        when(repo.findUser("ana")).thenReturn(Optional.of(u));
+
+        assertTrue(service.changePassword("ana", "tok", "ClaveAna1234", "NuevaClave123"));
+
+        verify(repo).updatePassword(eq(u.id()), anyString());
+        verify(repo).revokeSessionsOfUser(eq(u.id()), eq(sid));
+    }
+
+    @Test
+    void laClaveNuevaCortaSeRechaza() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.changePassword("ana", "tok", "ClaveAna1234", "corta"));
+    }
+
+    @Test
+    void restablecerUnUsuarioInexistenteFalla() {
+        when(repo.findUser("nadie")).thenReturn(Optional.empty());
+
+        assertThrows(IllegalArgumentException.class, () -> service.resetPassword("nadie", "NuevaClave123"));
+    }
+
+    @Test
+    void restablecerCierraTodasLasSesiones() {
+        StoredUser u = user(false);
+        when(repo.findUser("ana")).thenReturn(Optional.of(u));
+
+        service.resetPassword("ana", "NuevaClave123");
+
+        verify(repo).updatePassword(eq(u.id()), anyString());
+        verify(repo).revokeSessionsOfUser(u.id(), null);
     }
 }

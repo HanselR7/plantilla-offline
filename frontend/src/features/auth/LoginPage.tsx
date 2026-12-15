@@ -24,6 +24,7 @@ export function LoginPage() {
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [setup, setSetup] = useState<SetupStatus | null>(null)
+    const waiting = Boolean(setup?.waitingForUsers)
 
     useEffect(() => {
         if (!apiUrl) return
@@ -33,6 +34,14 @@ export function LoginPage() {
             .catch(() => { /* sin conexión: se muestra el login normal */ })
         return () => { cancelled = true }
     }, [apiUrl])
+
+    useEffect(() => {
+        if (!apiUrl || !waiting) return
+        const timer = setInterval(() => {
+            void fetchSetupStatus(apiUrl).then(setSetup).catch(() => undefined)
+        }, 3000)
+        return () => clearInterval(timer)
+    }, [apiUrl, waiting])
 
     const onFinish = async (values: Values) => {
         if (!apiUrl) return
@@ -47,8 +56,29 @@ export function LoginPage() {
         }
     }
 
+    if (apiUrl && setup?.waitingForUsers) {
+        return (
+            <div className="login-page">
+                <Card>
+                    <Typography.Title level={3} style={{ marginTop: 0 }}>Conectado a la nube</Typography.Title>
+                    <Alert
+                        type="info"
+                        showIcon
+                        title="Descargando los usuarios de la nube. En unos segundos podrás iniciar sesión con tu cuenta."
+                    />
+                </Card>
+            </div>
+        )
+    }
+
     if (apiUrl && setup?.needsSetup) {
-        return <FirstAdminForm apiUrl={apiUrl} tokenRequired={setup.tokenRequired} />
+        return (
+            <FirstAdminForm
+                apiUrl={apiUrl}
+                tokenRequired={setup.tokenRequired}
+                onConnected={() => void fetchSetupStatus(apiUrl).then(setSetup)}
+            />
+        )
     }
 
     return (

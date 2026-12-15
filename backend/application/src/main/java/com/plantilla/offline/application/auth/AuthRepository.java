@@ -43,4 +43,6 @@ public interface AuthRepository {
     void setRole(UUID userId, String role);
 
     long countActiveAdmins();
+
+    void deleteAllUsers();
 }

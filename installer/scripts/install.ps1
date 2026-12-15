@@ -53,7 +53,6 @@ Step 'Preparando carpetas y secretos'
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 $pgSuper = New-Secret
 $dbPass = New-Secret
-$adminPass = New-Secret 9
 $ksPass = New-Secret
 
 Step 'Instalando Java'
@@ -156,7 +155,6 @@ $xml = @"
   <env name="PLANTILLA_DB_URL" value="jdbc:postgresql://localhost:$PgPort/plantilla_local"/>
   <env name="PLANTILLA_DB_USER" value="plantilla"/>
   <env name="PLANTILLA_DB_PASSWORD" value="$dbPass"/>
-  <env name="PLANTILLA_ADMIN_PASSWORD" value="$adminPass"/>
   <env name="PLANTILLA_KEYSTORE_PASSWORD" value="$ksPass"/>
   <depend>$pgService</depend>
   <startmode>Automatic</startmode>
@@ -189,13 +187,18 @@ if (-not $up) { Write-Warning "El servidor no respondió a tiempo. Revisa $wf\st
 $info = Join-Path $InstallDir 'install-info.txt'
 @"
 Plantilla Offline - datos de la instalación
-Usuario administrador : admin
-Contraseña            : $adminPass
-Contraseña postgres   : $pgSuper   (puerto $PgPort)
+
+Primer uso: abre la dirección de abajo y crea la cuenta de administrador
+(la pantalla "Configuración inicial" aparece sola la primera vez).
+Después, con sesión iniciada, puedes pulsar el icono de nube para
+conectar este equipo con tu nube y descargar tus datos.
+
 Dirección             : https://$env:COMPUTERNAME`:8443/plantilla-api/
+Contraseña postgres   : $pgSuper   (puerto $PgPort)
+
 iPhone: abrir en Safari http://IP-DE-ESTA-PC:8080/plantilla-api/api/pki/ca
         instalar el perfil y activarlo en Ajustes > General > Información > Certificados de confianza
-"@ | Set-Content -Path $info -Encoding ascii
+"@ | Set-Content -Path $info -Encoding utf8
 Invoke-Native 'icacls.exe' @($info, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F')
 
 Write-Host "`nInstalación terminada. Datos en: $info" -ForegroundColor Green

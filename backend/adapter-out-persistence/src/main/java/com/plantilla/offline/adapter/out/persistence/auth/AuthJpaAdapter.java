@@ -207,4 +207,10 @@ public class AuthJpaAdapter implements AuthRepository {
                 .executeUpdate();
         return rows == 1;
     }
+
+    @Override
+    public void deleteAllUsers() {
+        em.createNativeQuery("delete from auth_session").executeUpdate();
+        em.createNativeQuery("delete from app_user").executeUpdate();
+    }
 }

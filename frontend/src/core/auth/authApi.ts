@@ -92,6 +92,7 @@ export async function resetUserPassword(apiUrl: string, username: string, newPas
 export interface SetupStatus {
     needsSetup: boolean
     tokenRequired: boolean
+    waitingForUsers?: boolean
 }
 
 export async function fetchSetupStatus(apiUrl: string): Promise<SetupStatus> {

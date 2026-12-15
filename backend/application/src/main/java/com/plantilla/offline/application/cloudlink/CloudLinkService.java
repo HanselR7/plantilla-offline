@@ -1,5 +1,6 @@
 package com.plantilla.offline.application.cloudlink;
 
+import com.plantilla.offline.application.auth.AuthRepository;
 import com.plantilla.offline.application.health.ServerIdentity;
 import com.plantilla.offline.application.health.ServerInfoPort;
 
@@ -7,10 +8,12 @@ public class CloudLinkService implements CloudLinkUseCase {
 
     private final ServerInfoPort serverInfo;
     private final CloudGateway gateway;
+    private final AuthRepository authRepository;
 
-    public CloudLinkService(ServerInfoPort serverInfo, CloudGateway gateway) {
+    public CloudLinkService(ServerInfoPort serverInfo, CloudGateway gateway, AuthRepository authRepository) {
         this.serverInfo = serverInfo;
         this.gateway = gateway;
+        this.authRepository = authRepository;
     }
 
     @Override
@@ -30,7 +33,14 @@ public class CloudLinkService implements CloudLinkUseCase {
             throw new IllegalStateException("Este servidor ya está conectado a una nube");
         }
         String access = gateway.login(url, username.trim(), password);
+        // La nube manda: si hay usuarios locales, el admin debe confirmar que se reemplazan.
+        if (!replace && authRepository.countUsers() > 0) {
+            throw new IllegalStateException("LOCAL_USERS");
+        }
         String syncToken = gateway.registerInstallation(url, access, me.installationId(), me.name());
+        if (replace) {
+            authRepository.deleteAllUsers();
+        }
         serverInfo.linkCloud(url, syncToken);
     }
 }

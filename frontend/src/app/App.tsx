@@ -30,7 +30,7 @@ export default function App() {
     const [cloudOpen, setCloudOpen] = useState(false)
 
     const isAdmin = current?.session.user.role === 'ADMIN'
-    const canLinkCloud = role === 'server' && isAdmin && connectionMode === 'local'
+    const canLinkCloud = role === 'server' && isAdmin && connectionMode === 'local' && cloudUrlOfServer === null
 
     useEffect(() => start(), [start])
     useOfflineSync()

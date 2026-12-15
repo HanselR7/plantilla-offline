@@ -112,6 +112,6 @@ public class UseCaseConfig {
     @Produces
     @ApplicationScoped
     public CloudLinkUseCase cloudLinkUseCase() {
-        return new CloudLinkService(serverInfo, cloudGateway);
+        return new CloudLinkService(serverInfo, cloudGateway, authRepository);
     }
 }

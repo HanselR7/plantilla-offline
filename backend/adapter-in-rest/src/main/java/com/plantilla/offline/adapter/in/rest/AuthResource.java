@@ -3,6 +3,7 @@ package com.plantilla.offline.adapter.in.rest;
 import com.plantilla.offline.application.auth.AuthTokens;
 import com.plantilla.offline.application.auth.AuthUseCase;
 import com.plantilla.offline.application.auth.AuthUser;
+import com.plantilla.offline.application.health.HealthUseCase;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -41,6 +42,9 @@ public class AuthResource {
 
     @Inject
     AuthUseCase auth;
+
+    @Inject
+    HealthUseCase healthUseCase;
 
     @POST
     @Path("/login")
@@ -253,9 +257,12 @@ public class AuthResource {
     @Path("/setup")
     @Public
     public Response setupStatus() {
+        boolean needs = auth.needsSetup();
+        var server = needs ? healthUseCase.check().server() : null;
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("needsSetup", auth.needsSetup());
+        body.put("needsSetup", needs);
         body.put("tokenRequired", SETUP_TOKEN != null);
+        body.put("waitingForUsers", needs && server != null && server.cloudUrl() != null);
         return Response.ok(body).build();
     }
 

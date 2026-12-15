@@ -34,7 +34,8 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
     @Override
     public void filter(ContainerRequestContext request, ContainerResponseContext response) throws IOException {
         String origin = request.getHeaderString("Origin");
-        if (origin != null && ALLOWED.contains(origin)) {
+        boolean allowed = origin != null && (ALLOWED.contains(origin) || ALLOWED.contains("*"));
+        if (allowed) {
             response.getHeaders().putSingle("Access-Control-Allow-Origin", origin);
             response.getHeaders().putSingle("Vary", "Origin");
             response.getHeaders().putSingle("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");

@@ -2,6 +2,8 @@ package com.plantilla.offline.bootstrap;
 
 import com.plantilla.offline.adapter.out.persistence.nota.NotaJpaRepository;
 import com.plantilla.offline.adapter.out.persistence.server.ServerInfoJpaAdapter;
+import com.plantilla.offline.application.cloudlink.CloudLinkService;
+import com.plantilla.offline.application.cloudlink.CloudLinkUseCase;
 import com.plantilla.offline.application.health.HealthService;
 import com.plantilla.offline.application.health.HealthUseCase;
 import com.plantilla.offline.application.nota.NotaService;
@@ -56,6 +58,9 @@ public class UseCaseConfig {
     @Inject
     SyncClientJpaAdapter syncClientRepository;
 
+    @Inject
+    CloudHttpGateway cloudGateway;
+
     @Produces
     @ApplicationScoped
     public HealthUseCase healthUseCase() {
@@ -102,5 +107,11 @@ public class UseCaseConfig {
     @ApplicationScoped
     public SyncClientUseCase syncClientUseCase() {
         return new SyncClientService(syncClientRepository);
+    }
+
+    @Produces
+    @ApplicationScoped
+    public CloudLinkUseCase cloudLinkUseCase() {
+        return new CloudLinkService(serverInfo, cloudGateway);
     }
 }

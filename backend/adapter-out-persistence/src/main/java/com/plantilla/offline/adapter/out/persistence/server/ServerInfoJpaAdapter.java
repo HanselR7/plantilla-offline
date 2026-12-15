@@ -5,6 +5,8 @@ import com.plantilla.offline.application.health.ServerInfoPort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.transaction.Transactional;
+
 import java.util.UUID;
 
 @ApplicationScoped
@@ -16,9 +18,11 @@ public class ServerInfoJpaAdapter implements ServerInfoPort {
     @Override
     public ServerIdentity identity() {
         Object[] row = (Object[]) em
-                .createNativeQuery("select id, name, mode from installation limit 1")
+                .createNativeQuery("select id, name, mode, cloud_url from installation limit 1")
                 .getSingleResult();
-        return new ServerIdentity((UUID) row[0], (String) row[1], (String) row[2]);
+        String cloudUrl = (String) row[3];
+        return new ServerIdentity((UUID) row[0], (String) row[1], (String) row[2],
+                cloudUrl == null || cloudUrl.isBlank() ? null : cloudUrl);
     }
 
     @Override
@@ -29,5 +33,14 @@ public class ServerInfoJpaAdapter implements ServerInfoPort {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    @Override
+    @Transactional
+    public void linkCloud(String cloudUrl, String syncToken) {
+        em.createNativeQuery("update installation set cloud_url = :u, sync_token = :t")
+                .setParameter("u", cloudUrl)
+                .setParameter("t", syncToken)
+                .executeUpdate();
     }
 }

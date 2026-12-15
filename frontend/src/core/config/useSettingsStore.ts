@@ -17,6 +17,7 @@ interface SettingsStore extends SettingsValues {
             Partial<Pick<SettingsValues, 'deviceId' | 'deviceToken'>> & { role: AppRole },
     ) => void
     reset: () => void
+    setCloudUrl: (url: string | null) => void
 }
 
 const empty: SettingsValues = {
@@ -33,6 +34,7 @@ export const useSettingsStore = create<SettingsStore>()(
             ...empty,
             configure: (values) => set(values),
             reset: () => set(empty),
+            setCloudUrl: (url) => set((s) => (s.cloudUrl === url ? s : { cloudUrl: url }))
         }),
         { name: 'plantilla.settings' },
     ),

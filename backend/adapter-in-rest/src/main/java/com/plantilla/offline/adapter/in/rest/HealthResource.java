@@ -33,6 +33,7 @@ public class HealthResource {
             server.put("installationId", s.server().installationId().toString());
             server.put("name", s.server().name());
             server.put("mode", s.server().mode());
+            server.put("cloudUrl", s.server().cloudUrl());
             body.put("server", server);
         }
         return body;

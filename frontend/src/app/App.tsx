@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Layout, Popconfirm, Typography } from 'antd'
-import { LogoutOutlined, SettingOutlined } from '@ant-design/icons'
+import { CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined } from '@ant-design/icons'
 import { logout } from '../core/auth/authApi'
 import { useCurrentSession } from '../core/auth/useCurrentSession'
 import { useSettingsStore } from '../core/config/useSettingsStore'
@@ -10,10 +10,9 @@ import { LoginPage } from '../features/auth/LoginPage'
 import { NotasPage } from '../features/notas/NotasPage'
 import { PairDevicePanel } from '../features/setup/PairDevicePanel'
 import { SetupWizard } from '../features/setup/SetupWizard'
+import { ConnectCloudModal } from '../features/setup/ConnectCloudModal'
 import { ConnectionBadge } from '../shared/components/ConnectionBadge'
 import { PendingBadge } from '../shared/components/PendingBadge'
-import { useState } from 'react'  // agrega useState al import de react existente
-import { KeyOutlined, TeamOutlined } from '@ant-design/icons'  // junto a los iconos existentes
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal'
 import { AdminUsersModal } from '../features/auth/AdminUsersModal'
 
@@ -23,12 +22,25 @@ export default function App() {
     const start = useConnectionStore((s) => s.start)
     const role = useSettingsStore((s) => s.role)
     const reset = useSettingsStore((s) => s.reset)
+    const cloudUrlOfServer = useConnectionStore((s) => s.server?.cloudUrl)
+    const connectionMode = useConnectionStore((s) => s.mode)
     const current = useCurrentSession()
     const [pwdOpen, setPwdOpen] = useState(false)
     const [usersOpen, setUsersOpen] = useState(false)
+    const [cloudOpen, setCloudOpen] = useState(false)
+
+    const isAdmin = current?.session.user.role === 'ADMIN'
+    const canLinkCloud = role === 'server' && isAdmin && connectionMode === 'local'
 
     useEffect(() => start(), [start])
     useOfflineSync()
+
+    useEffect(() => {
+        if (canLinkCloud && cloudUrlOfServer === null) {
+            const t = setTimeout(() => setCloudOpen(true), 0)
+            return () => clearTimeout(t)
+        }
+    }, [canLinkCloud, cloudUrlOfServer])
 
     if (!role) {
         return (
@@ -57,10 +69,15 @@ export default function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <PendingBadge />
                     <ConnectionBadge />
-                    {role === 'server' && current.session.user.role === 'ADMIN' && <PairDevicePanel />}
+                    {role === 'server' && isAdmin && <PairDevicePanel />}
+                    {canLinkCloud && (
+                        <Button type="text" title="Conectar con la nube"
+                            icon={<CloudUploadOutlined style={{ color: '#fff' }} />}
+                            onClick={() => setCloudOpen(true)} />
+                    )}
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.username}</Typography.Text>
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.role}</Typography.Text>
-                    {current.session.user.role === 'ADMIN' && (
+                    {isAdmin && (
                         <Button type="text" title="Usuarios" icon={<TeamOutlined style={{ color: '#fff' }} />}
                             onClick={() => setUsersOpen(true)} />
                     )}
@@ -86,6 +103,7 @@ export default function App() {
             </Content>
             <ChangePasswordModal apiUrl={current.apiUrl} open={pwdOpen} onClose={() => setPwdOpen(false)} />
             <AdminUsersModal apiUrl={current.apiUrl} open={usersOpen} onClose={() => setUsersOpen(false)} />
+            <ConnectCloudModal open={cloudOpen} onClose={() => setCloudOpen(false)} />
         </Layout>
     )
 }

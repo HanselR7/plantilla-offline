@@ -4,4 +4,5 @@ package com.plantilla.offline.application.health;
 public interface ServerInfoPort {
     ServerIdentity identity();
     boolean databaseAvailable();
+    void linkCloud(String cloudUrl, String syncToken);
 }

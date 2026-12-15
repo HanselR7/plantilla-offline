@@ -1,5 +1,6 @@
 package com.plantilla.offline.application.syncauth;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface SyncClientUseCase {
@@ -9,4 +10,6 @@ public interface SyncClientUseCase {
     boolean authenticate(UUID installationId, String token);
 
     boolean revoke(UUID installationId);
+
+    List<SyncClientInfo> list();
 }

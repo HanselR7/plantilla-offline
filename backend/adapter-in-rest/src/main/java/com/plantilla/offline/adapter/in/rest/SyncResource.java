@@ -105,4 +105,20 @@ public class SyncResource {
                 ? Response.noContent().build()
                 : Response.status(Response.Status.NOT_FOUND).build();
     }
+
+    /** Lista de equipos registrados. Nunca devuelve tokens ni hashes. */
+    @GET
+    @Path("/clients")
+    @RequireRole("ADMIN")
+    public Response listClients() {
+        return Response.ok(clients.list().stream().map(c -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.id().toString());
+            m.put("name", c.name());
+            m.put("createdAt", c.createdAt() == null ? null : c.createdAt().toString());
+            m.put("lastSeenAt", c.lastSeenAt() == null ? null : c.lastSeenAt().toString());
+            m.put("revokedAt", c.revokedAt() == null ? null : c.revokedAt().toString());
+            return m;
+        }).toList()).build();
+    }
 }

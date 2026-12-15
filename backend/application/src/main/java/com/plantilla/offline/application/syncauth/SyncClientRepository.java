@@ -1,5 +1,6 @@
 package com.plantilla.offline.application.syncauth;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface SyncClientRepository {
@@ -10,4 +11,6 @@ public interface SyncClientRepository {
     boolean validate(UUID id, String tokenHash);
 
     boolean revoke(UUID id);
+
+    List<SyncClientInfo> listClients();
 }

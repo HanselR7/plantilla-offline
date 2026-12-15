@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Layout, Popconfirm, Typography } from 'antd'
-import { CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined } from '@ant-design/icons'
 import { logout } from '../core/auth/authApi'
 import { useCurrentSession } from '../core/auth/useCurrentSession'
 import { useSettingsStore } from '../core/config/useSettingsStore'
@@ -15,6 +15,7 @@ import { ConnectionBadge } from '../shared/components/ConnectionBadge'
 import { PendingBadge } from '../shared/components/PendingBadge'
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal'
 import { AdminUsersModal } from '../features/auth/AdminUsersModal'
+import { SyncClientsModal } from '../features/setup/SyncClientsModal'
 
 const { Header, Content } = Layout
 
@@ -28,6 +29,9 @@ export default function App() {
     const [pwdOpen, setPwdOpen] = useState(false)
     const [usersOpen, setUsersOpen] = useState(false)
     const [cloudOpen, setCloudOpen] = useState(false)
+    const [clientsOpen, setClientsOpen] = useState(false)
+    const serverMode = useConnectionStore((s) => s.server?.mode)
+    const isCloudServer = serverMode?.toUpperCase() === 'CLOUD'
 
     const isAdmin = current?.session.user.role === 'ADMIN'
     const canLinkCloud = role === 'server' && isAdmin && connectionMode === 'local' && cloudUrlOfServer === null
@@ -81,6 +85,10 @@ export default function App() {
                         <Button type="text" title="Usuarios" icon={<TeamOutlined style={{ color: '#fff' }} />}
                             onClick={() => setUsersOpen(true)} />
                     )}
+                    {isAdmin && isCloudServer && (
+                        <Button type="text" title="Equipos registrados" icon={<ApartmentOutlined style={{ color: '#fff' }} />}
+                            onClick={() => setClientsOpen(true)} />
+                    )}
                     <Button type="text" title="Cambiar contraseña" icon={<KeyOutlined style={{ color: '#fff' }} />}
                         onClick={() => setPwdOpen(true)} />
                     <Button
@@ -104,6 +112,7 @@ export default function App() {
             <ChangePasswordModal apiUrl={current.apiUrl} open={pwdOpen} onClose={() => setPwdOpen(false)} />
             <AdminUsersModal apiUrl={current.apiUrl} open={usersOpen} onClose={() => setUsersOpen(false)} />
             <ConnectCloudModal open={cloudOpen} onClose={() => setCloudOpen(false)} />
+            <SyncClientsModal apiUrl={current.apiUrl} open={clientsOpen} onClose={() => setClientsOpen(false)} />
         </Layout>
     )
 }

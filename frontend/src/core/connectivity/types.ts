@@ -3,7 +3,7 @@ export type ConnectionMode = 'checking' | 'local' | 'cloud' | 'offline'
 export interface ServerHealth {
     status: string
     database: boolean
-    server?: { installationId: string; name: string; mode: string; cloudUrl: string | null }
+    server?: { installationId: string; name: string; mode: string; cloudUrl?: string | null }
 }
 
 export interface ConnectionState {

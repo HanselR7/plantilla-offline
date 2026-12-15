@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 
 public class SyncClientService implements SyncClientUseCase {
@@ -50,5 +51,10 @@ public class SyncClientService implements SyncClientUseCase {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Override
+    public List<SyncClientInfo> list() {
+        return repository.listClients();
     }
 }

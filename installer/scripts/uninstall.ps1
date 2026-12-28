@@ -10,6 +10,11 @@ if (Test-Path $svcExe) {
 }
 Get-NetFirewallRule -DisplayName 'Plantilla Offline (HTTP/HTTPS)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 
+$tp = Join-Path $InstallDir 'ca-thumbprint.txt'
+if (Test-Path $tp) {
+    Remove-Item "Cert:\LocalMachine\Root\$((Get-Content $tp).Trim())" -ErrorAction SilentlyContinue
+}
+
 $pgUninstall = Join-Path $InstallDir 'pgsql\uninstall-postgresql.exe'
 if ($RemoveData) {
     if (Test-Path $pgUninstall) { Start-Process $pgUninstall -ArgumentList '--mode', 'unattended' -Wait }

@@ -121,6 +121,8 @@ $hostnames = @('localhost', $env:COMPUTERNAME)
 $cfgDir = Join-Path $wf 'standalone\configuration'
 Copy-Item (Join-Path $certDir 'plantilla.p12') $cfgDir -Force
 Copy-Item (Join-Path $certDir 'plantilla-ca.crt') $cfgDir -Force
+$caCert = Import-Certificate -FilePath (Join-Path $cfgDir 'plantilla-ca.crt') -CertStoreLocation Cert:\LocalMachine\Root
+Set-Content -Path (Join-Path $InstallDir 'ca-thumbprint.txt') -Value $caCert.Thumbprint -Encoding ascii
 Remove-Item (Join-Path $certDir 'plantilla.p12'), (Join-Path $certDir 'plantilla-ca.crt') -Force
 # ca.p12 (clave privada de la CA): solo SYSTEM y administradores.
 Invoke-Native 'icacls.exe' @($certDir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F')

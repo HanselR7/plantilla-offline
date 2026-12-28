@@ -106,7 +106,7 @@ export function SetupWizard() {
         }
         form.setFieldsValue({ localUrl: parsed.api, pairCode: parsed.code })
         void message.success('QR leído. Pulsa «Guardar y continuar».')
-    }, [form])
+    }, [form, message])
 
     if (!role) {
         return (

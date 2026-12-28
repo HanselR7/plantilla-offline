@@ -12,7 +12,6 @@ import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
@@ -20,7 +19,6 @@ import jakarta.ws.rs.core.Response;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.core.Context;
 
 @Path("/auth")
 @RequestScoped
@@ -104,8 +102,12 @@ public class AuthResource {
 
     @GET
     @Path("/me")
-    public Response me(@Context ContainerRequestContext ctx) {
-        return Response.ok(userBody((AuthUser) ctx.getProperty(AuthFilter.USER_PROPERTY))).build();
+    public Response me(@HeaderParam(HttpHeaders.AUTHORIZATION) String header) {
+        AuthUser user = auth.authenticate(AuthFilter.bearer(header)).orElse(null);
+        if (user == null) {
+            return Response.status(Response.Status.UNAUTHORIZED).build();
+        }
+        return Response.ok(userBody(user)).build();
     }
 
     @POST

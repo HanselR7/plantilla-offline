@@ -1,17 +1,17 @@
 package com.plantilla.offline.adapter.out.persistence.auth;
 
+import com.plantilla.offline.adapter.out.persistence.base.OutboxWriter;
 import com.plantilla.offline.application.auth.AuthRepository;
 import com.plantilla.offline.application.auth.AuthUser;
 import com.plantilla.offline.application.auth.StoredUser;
 import com.plantilla.offline.application.auth.UserSummary;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 @ApplicationScoped
 @Transactional
@@ -19,6 +19,9 @@ public class AuthJpaAdapter implements AuthRepository {
 
     @PersistenceContext(unitName = "plantillaPU")
     private EntityManager em;
+
+    @Inject
+    OutboxWriter outbox;
 
     @Override
     public long countUsers() {
@@ -47,6 +50,7 @@ public class AuthJpaAdapter implements AuthRepository {
                 .setParameter("p", passwordHash)
                 .setParameter("r", role)
                 .executeUpdate();
+        enqueueUser(id);
     }
 
     @Override
@@ -120,6 +124,7 @@ public class AuthJpaAdapter implements AuthRepository {
                 .setParameter("h", passwordHash)
                 .setParameter("id", userId)
                 .executeUpdate();
+        enqueueUser(userId);
     }
 
     @Override
@@ -178,12 +183,14 @@ public class AuthJpaAdapter implements AuthRepository {
         em.createNativeQuery("update app_user set disabled_at = "
                         + (disabled ? "now()" : "null") + " where id = :id")
                 .setParameter("id", userId).executeUpdate();
+        enqueueUser(userId);
     }
 
     @Override
     public void setRole(UUID userId, String role) {
         em.createNativeQuery("update app_user set role = :r where id = :id")
                 .setParameter("r", role).setParameter("id", userId).executeUpdate();
+        enqueueUser(userId);
     }
 
     @Override
@@ -205,12 +212,34 @@ public class AuthJpaAdapter implements AuthRepository {
                 .setParameter("u", username)
                 .setParameter("p", passwordHash)
                 .executeUpdate();
+        if (rows == 1) {
+            enqueueUser(id);
+        }
         return rows == 1;
     }
 
     @Override
     public void deleteAllUsers() {
+        em.createNativeQuery("delete from outbox where aggregate_type = 'user'").executeUpdate();
         em.createNativeQuery("delete from auth_session").executeUpdate();
         em.createNativeQuery("delete from app_user").executeUpdate();
+    }
+
+    /** Encola el estado actual del usuario para subirlo a la nube (solo actúa en modo LOCAL). */
+    private void enqueueUser(UUID id) {
+        List<?> rows = em.createNativeQuery(
+                        "select username, password_hash, role, disabled_at is not null "
+                                + "from app_user where id = :id")
+                .setParameter("id", id).getResultList();
+        if (rows.isEmpty()) {
+            return;
+        }
+        Object[] r = (Object[]) rows.get(0);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("username", r[0]);
+        payload.put("passwordHash", r[1]);
+        payload.put("role", r[2]);
+        payload.put("disabled", r[3]);
+        outbox.record("user", id, "UPSERT", payload);
     }
 }

@@ -26,10 +26,12 @@ public class UserSyncHandler implements SyncHandler {
         return "user";
     }
 
-    /** Subida: no se aceptan usuarios enviados por un servidor local. */
     @Override
     public void apply(SyncOperation op) {
-        throw new UnsupportedOperationException("Los usuarios no se aceptan por la subida");
+        if ("DELETE".equals(op.operation())) {
+            return;
+        }
+        applyChange(new SyncChange("user", op.aggregateId(), 0L, false, op.payload()));
     }
 
     @Override

@@ -29,16 +29,13 @@ public class CloudLinkService implements CloudLinkUseCase {
         if (!"LOCAL".equalsIgnoreCase(me.mode())) {
             throw new IllegalStateException("Solo un servidor local puede conectarse a una nube");
         }
-        if (me.cloudUrl() != null && !replace) {
-            throw new IllegalStateException("Este servidor ya está conectado a una nube");
-        }
+        boolean relink = me.cloudUrl() != null; // reconexión: nueva credencial, sin tocar usuarios
         String access = gateway.login(url, username.trim(), password);
-        // La nube manda: si hay usuarios locales, el admin debe confirmar que se reemplazan.
-        if (!replace && authRepository.countUsers() > 0) {
+        if (!relink && !replace && authRepository.countUsers() > 0) {
             throw new IllegalStateException("LOCAL_USERS");
         }
         String syncToken = gateway.registerInstallation(url, access, me.installationId(), me.name());
-        if (replace) {
+        if (replace && !relink) {
             authRepository.deleteAllUsers();
         }
         serverInfo.linkCloud(url, syncToken);

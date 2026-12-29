@@ -24,7 +24,6 @@ export default function App() {
     const role = useSettingsStore((s) => s.role)
     const reset = useSettingsStore((s) => s.reset)
     const cloudUrlOfServer = useConnectionStore((s) => s.server?.cloudUrl)
-    const connectionMode = useConnectionStore((s) => s.mode)
     const current = useCurrentSession()
     const [pwdOpen, setPwdOpen] = useState(false)
     const [usersOpen, setUsersOpen] = useState(false)
@@ -34,10 +33,12 @@ export default function App() {
     const isCloudServer = serverMode?.toUpperCase() === 'CLOUD'
 
     const isAdmin = current?.session.user.role === 'ADMIN'
-    const canLinkCloud = role === 'server' && isAdmin && connectionMode === 'local' && cloudUrlOfServer === null
 
     useEffect(() => start(), [start])
     useOfflineSync()
+
+    const connectionMode = useConnectionStore((s) => s.mode)
+    const canLinkCloud = role === 'server' && isAdmin && connectionMode === 'local' && !isCloudServer
 
     useEffect(() => {
         if (canLinkCloud && cloudUrlOfServer === null) {

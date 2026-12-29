@@ -2,6 +2,7 @@ import { snapshotDb } from '../offline/snapshotDb'
 import { authFetch } from './authFetch'
 import { useAuthStore } from './authStore'
 import type { Session } from './authStore'
+import { useSettingsStore } from '../config/useSettingsStore'
 
 export async function login(apiUrl: string, username: string, password: string): Promise<Session> {
     const res = await fetch(`${apiUrl}/auth/login`, {
@@ -19,6 +20,10 @@ export async function login(apiUrl: string, username: string, password: string):
         user: body.user,
     }
     useAuthStore.getState().setSession(apiUrl, session)
+    const { cloudUrl, localUrl } = useSettingsStore.getState()
+    for (const other of [cloudUrl, localUrl]) {
+        if (other && other !== apiUrl) void loginQuiet(other, username, password)
+    }
     return session
 }
 
@@ -29,6 +34,15 @@ export async function logout(apiUrl: string): Promise<void> {
         // Sin red: la sesión se cierra igual en este dispositivo.
     }
     useAuthStore.getState().clearSession(apiUrl)
+
+    const { cloudUrl, localUrl } = useSettingsStore.getState()
+    for (const other of [cloudUrl, localUrl]) {
+        if (other && other !== apiUrl) {
+            try { await authFetch(`${other}/auth/logout`, { method: 'POST' }) } catch { /* sin red */ }
+            useAuthStore.getState().clearSession(other)
+        }
+    }
+
     // Los datos copiados para uso offline no deben quedar al alcance de la siguiente persona.
     await snapshotDb.clear()
 }
@@ -112,4 +126,21 @@ export async function setupAdmin(
     if (res.status === 429) throw new Error('Demasiados intentos. Espera unos minutos e inténtalo de nuevo.')
     if (!res.ok) throw new Error((await res.text()) || 'No se pudo completar la configuración')
     await login(apiUrl, username, password)
+}
+
+async function loginQuiet(apiUrl: string, username: string, password: string): Promise<void> {
+    try {
+        const res = await fetch(`${apiUrl}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+        })
+        if (!res.ok) return
+        const b = (await res.json()) as Session
+        useAuthStore.getState().setSession(apiUrl, {
+            accessToken: b.accessToken, refreshToken: b.refreshToken, user: b.user,
+        })
+    } catch {
+        // sin red o sin nube: se ignora
+    }
 }

@@ -1,10 +1,10 @@
 ; Instalador de Plantilla Offline (Windows 10/11 de 64 bits)
 #define AppName "Plantilla Offline"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 
 [Setup]
-; Genera tu propio GUID en el IDE de Inno: Tools > Generate GUID. No lo cambies entre versiones.
-AppId={{REEMPLAZA-ESTE-GUID}
+; GUID fijo de la aplicación: NO lo cambies entre versiones (así Windows sabe que es la misma app).
+AppId={{BCF0DF78-7A45-4EB2-8335-C6BD4CB879ED}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Tu Empresa
@@ -35,30 +35,44 @@ Source: "..\scripts\make-certs.ps1"; DestDir: "{tmp}\plantilla\scripts"; Flags: 
 ; El desinstalador sí se queda en la instalación.
 Source: "..\scripts\uninstall.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 
-[INI]
-Filename: "{autodesktop}\{#AppName}.url"; Section: "InternetShortcut"; Key: "URL"; String: "https://localhost:8443/plantilla-api/"
-
 [UninstallDelete]
+; El acceso directo lo crea install.ps1 (con la IP del equipo); aquí se borra al desinstalar.
 Type: files; Name: "{autodesktop}\{#AppName}.url"
 
 [Run]
-; Las credenciales están en un archivo con permisos restringidos; se abre con permisos de administrador.
-Filename: "notepad.exe"; Parameters: """{app}\install-info.txt"""; Description: "Ver usuario y contraseña del administrador"; Flags: postinstall skipifsilent runascurrentuser unchecked
+Filename: "{autodesktop}\{#AppName}.url"; Description: "Abrir Plantilla Offline ahora"; Flags: postinstall shellexec skipifsilent; Check: ShortcutExists
+Filename: "notepad.exe"; Parameters: """{app}\install-info.txt"""; Description: "Ver instrucciones de primer uso"; Flags: postinstall skipifsilent runascurrentuser unchecked
 
 [Code]
+function ShortcutExists: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{autodesktop}\{#AppName}.url'));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
   Script, Cmd: String;
+  Upd: Boolean;
 begin
   if CurStep = ssPostInstall then
   begin
-    WizardForm.StatusLabel.Caption :=
-      'Instalando servidor y base de datos. Puede tardar varios minutos...';
+    // Si ya existe el servicio instalado, es una actualización (se conservan los datos).
+    Upd := FileExists(ExpandConstant('{app}\service\PlantillaServer.exe'));
+    if Upd then
+      WizardForm.StatusLabel.Caption :=
+        'Actualizando la aplicación. Tus datos se conservan...'
+    else
+      WizardForm.StatusLabel.Caption :=
+        'Instalando servidor y base de datos. Puede tardar varios minutos...';
+
     Script := ExpandConstant('{tmp}\plantilla\scripts\install.ps1');
     Cmd := '/C ""powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "' + Script +
-           '" -InstallDir "' + ExpandConstant('{app}') + '" > "' +
-           ExpandConstant('{app}\install.log') + '" 2>&1"';
+           '" -InstallDir "' + ExpandConstant('{app}') + '"';
+    if Upd then
+      Cmd := Cmd + ' -Update';
+    Cmd := Cmd + ' > "' + ExpandConstant('{app}\install.log') + '" 2>&1"';
+
     if (not Exec(ExpandConstant('{cmd}'), Cmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode))
        or (ResultCode <> 0) then
     begin
@@ -81,9 +95,12 @@ begin
               ExpandConstant('{app}') + '"';
     // Por defecto los datos se conservan; solo se borran si el usuario lo confirma.
     if MsgBox('¿Eliminar también la base de datos y todos los datos?' + #13#10 +
-              'Si responde No, se conservan y podrá reinstalar sin perderlos.',
+              'Si responde No, se conservan.',
               mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       Params := Params + ' -RemoveData';
+
+    UninstallProgressForm.StatusLabel.Caption :=
+      'Deteniendo servicios y borrando archivos. Puede tardar un par de minutos...';
     Exec('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
-end;{BCF0DF78-7A45-4EB2-8335-C6BD4CB879ED}
+end;

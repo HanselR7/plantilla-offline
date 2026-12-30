@@ -2,7 +2,8 @@
 param(
     [string]$InstallDir = 'C:\PlantillaOffline',
     [string]$PayloadDir = (Join-Path $PSScriptRoot '..\payload'),
-    [int]$PgPort = 5433
+    [int]$PgPort = 5433,
+    [switch]$Update
 )
 $ErrorActionPreference = 'Stop'
 New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'LongPathsEnabled' -Value 1 -PropertyType DWord -Force | Out-Null
@@ -45,8 +46,57 @@ function Expand-Single([string]$zip, [string]$dest) {
     Remove-Item $tmp -Recurse -Force
 }
 
+function Stop-ServiceHard([string]$name, [int]$seconds = 90) {
+    $svc = Get-Service -Name $name -ErrorAction SilentlyContinue
+    if (-not $svc -or $svc.Status -eq 'Stopped') { return }
+    try { Stop-Service -Name $name -Force -NoWait -ErrorAction Stop } catch { }
+    for ($i = 0; $i -lt $seconds; $i++) {
+        $svc.Refresh()
+        if ($svc.Status -eq 'Stopped') { return }
+        Start-Sleep -Seconds 1
+    }
+    $p = (Get-CimInstance Win32_Service -Filter "Name='$name'").ProcessId
+    if ($p) { & taskkill.exe /PID $p /T /F | Out-Null; Start-Sleep -Seconds 3 }
+}
+
+function Wait-Health {
+    for ($i = 0; $i -lt 60; $i++) {
+        try {
+            $r = Invoke-RestMethod -Uri 'http://localhost:8080/plantilla-api/api/health' -TimeoutSec 3
+            if ($r.status -eq 'UP') { return $true }
+        } catch { }
+        Start-Sleep -Seconds 3
+    }
+    return $false
+}
+
+# IP principal (la de la puerta de enlace) para el acceso directo.
+function Get-MainIp {
+    $c = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.IPv4Address } | Select-Object -First 1
+    if ($c) { return $c.IPv4Address[0].IPAddress }
+    return $env:COMPUTERNAME
+}
+
+function Write-Shortcut([string]$address) {
+    $desk = [Environment]::GetFolderPath('CommonDesktopDirectory')
+    $content = "[InternetShortcut]`r`nURL=https://$address`:8443/plantilla-api/`r`n"
+    [IO.File]::WriteAllText((Join-Path $desk 'Plantilla Offline.url'), $content)
+}
+
 if (Get-Service -Name $svcName -ErrorAction SilentlyContinue) {
-    throw "Ya hay una instalación (servicio $svcName). Ejecuta uninstall.ps1 primero."
+    if (-not $Update) { throw "Ya hay una instalación. Vuelve a ejecutar el instalador para actualizarla." }
+    Step 'Actualizando la aplicación (los datos se conservan)'
+    Stop-ServiceHard $svcName
+    $wfU = Join-Path $InstallDir 'wildfly'
+    $dep = Join-Path $wfU 'standalone\deployments'
+    Get-ChildItem $dep -Filter 'plantilla-api.war*' -Force | Remove-Item -Recurse -Force
+    Remove-Item (Join-Path $wfU 'standalone\tmp') -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item (Get-Payload 'plantilla-api.war') (Join-Path $dep 'plantilla-api.war')
+    Start-Service $svcName
+    if (-not (Wait-Health)) { Write-Warning "El servidor no respondió a tiempo. Revisa $wfU\standalone\log\server.log" }
+    Write-Shortcut (Get-MainIp)
+    Write-Host 'Actualización terminada.' -ForegroundColor Green
+    exit 0
 }
 
 Step 'Preparando carpetas y secretos'
@@ -176,15 +226,9 @@ Invoke-Native $svcExe @('install')
 Invoke-Native $svcExe @('start')
 
 Step 'Esperando a que el servidor responda'
-$up = $false
-for ($i = 0; $i -lt 60; $i++) {
-    try {
-        $r = Invoke-RestMethod -Uri 'http://localhost:8080/plantilla-api/api/health' -TimeoutSec 3
-        if ($r.status -eq 'UP') { $up = $true; break }
-    } catch { }
-    Start-Sleep -Seconds 3
-}
-if (-not $up) { Write-Warning "El servidor no respondió a tiempo. Revisa $wf\standalone\log\server.log" }
+if (-not (Wait-Health)) { Write-Warning "El servidor no respondió a tiempo. Revisa $wf\standalone\log\server.log" }
+$mainIp = Get-MainIp
+Write-Shortcut $mainIp
 
 $info = Join-Path $InstallDir 'install-info.txt'
 @"
@@ -195,7 +239,7 @@ Primer uso: abre la dirección de abajo y crea la cuenta de administrador
 Después, con sesión iniciada, puedes pulsar el icono de nube para
 conectar este equipo con tu nube y descargar tus datos.
 
-Dirección             : https://$env:COMPUTERNAME`:8443/plantilla-api/
+Dirección             : https://$mainIp`:8443/plantilla-api/
 Contraseña postgres   : $pgSuper   (puerto $PgPort)
 
 iPhone: abrir en Safari http://IP-DE-ESTA-PC:8080/plantilla-api/api/pki/ca

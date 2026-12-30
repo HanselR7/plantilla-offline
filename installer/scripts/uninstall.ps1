@@ -56,10 +56,12 @@ if (-not $RemoveData) {
 
 Step 'Desinstalando PostgreSQL'
 Stop-ServiceHard $pgService
+Get-Process -Name postgres -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 $pgUninstall = Join-Path $InstallDir 'pgsql\uninstall-postgresql.exe'
 if (Test-Path $pgUninstall) {
     Start-Process $pgUninstall -ArgumentList '--mode', 'unattended' -Wait
 }
+# Respaldo: si el desinstalador no quitó el servicio, se borra a mano.
 if (Get-Service -Name $pgService -ErrorAction SilentlyContinue) {
     Stop-ServiceHard $pgService 30
     & sc.exe delete $pgService | Out-Null

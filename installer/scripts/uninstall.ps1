@@ -1,8 +1,9 @@
 #Requires -RunAsAdministrator
 param(
     [string]$InstallDir = 'C:\PlantillaOffline',
-    [switch]$RemoveData   # sin este parámetro NO se borran los datos
+    [switch]$RemoveData
 )
+Start-Transcript -Path (Join-Path $env:TEMP 'plantilla-uninstall.log') -Force | Out-Null
 $ErrorActionPreference = 'Continue'
 $svcName = 'PlantillaServer'
 $pgService = 'plantilla-postgres'
@@ -59,11 +60,13 @@ Stop-ServiceHard $pgService
 Get-Process -Name postgres -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 $pgUninstall = Join-Path $InstallDir 'pgsql\uninstall-postgresql.exe'
 if (Test-Path $pgUninstall) {
-    Start-Process $pgUninstall -ArgumentList '--mode', 'unattended' -Wait
+    $u = Start-Process $pgUninstall -ArgumentList '--mode', 'unattended' -PassThru
+    if (-not $u.WaitForExit(180000)) { Stop-Process -Id $u.Id -Force -ErrorAction SilentlyContinue }
 }
-# Respaldo: si el desinstalador no quitó el servicio, se borra a mano.
+# Respaldo: si sigue el servicio, se detiene, se cierran sus procesos y se borra.
 if (Get-Service -Name $pgService -ErrorAction SilentlyContinue) {
     Stop-ServiceHard $pgService 30
+    Get-Process -Name postgres -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     & sc.exe delete $pgService | Out-Null
 }
 
@@ -82,3 +85,4 @@ if ($left) {
 } else {
     Write-Host 'Instalación y datos eliminados.' -ForegroundColor Green
 }
+Stop-Transcript | Out-Null

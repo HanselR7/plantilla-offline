@@ -124,6 +124,7 @@ New-Item -ItemType Directory -Force $InstallDir | Out-Null
 $pgSuper = New-Secret
 $dbPass = New-Secret
 $ksPass = New-Secret
+$setupToken = New-Secret 6
 
 Step 'Instalando Java'
 Expand-Single (Get-Payload 'OpenJDK21*.zip') (Join-Path $InstallDir 'jre')
@@ -232,6 +233,7 @@ $xml = @"
   <env name="PLANTILLA_DB_USER" value="plantilla"/>
   <env name="PLANTILLA_DB_PASSWORD" value="$dbPass"/>
   <env name="PLANTILLA_KEYSTORE_PASSWORD" value="$ksPass"/>
+  <env name="PLANTILLA_SETUP_TOKEN" value="$setupToken"/>
   <depend>$pgService</depend>
   <startmode>Automatic</startmode>
   <onfailure action="restart" delay="10 sec"/>
@@ -263,6 +265,7 @@ Primer uso: abre la dirección de abajo y crea la cuenta de administrador
 Después, con sesión iniciada, puedes pulsar el icono de nube para
 conectar este equipo con tu nube y descargar tus datos.
 
+Código de configuración: $setupToken   (se pide al crear el administrador)
 Dirección             : https://$mainIp`:8443/plantilla-api/
 Contraseña postgres   : $pgSuper   (puerto $PgPort)
 

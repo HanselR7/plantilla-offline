@@ -121,10 +121,33 @@ if (Get-Service -Name $svcName -ErrorAction SilentlyContinue) {
 # ---------------------------------------------------------------- INSTALACIÓN NUEVA
 Step 'Preparando carpetas y secretos'
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
-$pgSuper = New-Secret
-$dbPass = New-Secret
-$ksPass = New-Secret
-$setupToken = New-Secret 6
+
+function Get-OldEnv([string]$xmlPath, [string]$name) {
+    $m = [regex]::Match((Get-Content $xmlPath -Raw), "name=`"$name`"\s+value=`"([^`"]*)`"")
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+$oldXml = Join-Path $InstallDir 'service\PlantillaServer.xml'
+$reuse = (Test-Path (Join-Path $InstallDir 'pgdata')) -and (Test-Path $oldXml)
+$reuseCa = $reuse -and (Test-Path (Join-Path $InstallDir 'certs\ca.p12'))
+
+if ($reuse) {
+    Step 'Se encontraron datos de una instalación anterior: se conservan'
+    $dbPass = Get-OldEnv $oldXml 'PLANTILLA_DB_PASSWORD'
+    $ksPass = Get-OldEnv $oldXml 'PLANTILLA_KEYSTORE_PASSWORD'
+    $setupToken = Get-OldEnv $oldXml 'PLANTILLA_SETUP_TOKEN'
+    if (-not $dbPass -or -not $ksPass) { throw 'No se pudieron leer las claves de la instalación anterior.' }
+    if (-not $setupToken) { $setupToken = New-Secret 6 }
+    $pgSuper = $null
+    Remove-Item (Join-Path $InstallDir 'jre') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $InstallDir 'wildfly') -Recurse -Force -ErrorAction SilentlyContinue
+} else {
+    $pgSuper = New-Secret
+    $dbPass = New-Secret
+    $ksPass = New-Secret
+    $setupToken = New-Secret 6
+}
 
 Step 'Instalando Java'
 Expand-Single (Get-Payload 'OpenJDK21*.zip') (Join-Path $InstallDir 'jre')
@@ -134,35 +157,49 @@ Step 'Instalando WildFly'
 Expand-Single (Get-Payload 'wildfly-*.zip') (Join-Path $InstallDir 'wildfly')
 $wf = Join-Path $InstallDir 'wildfly'
 
-Step "Instalando PostgreSQL (puerto $PgPort, puede tardar varios minutos)"
 $pgDir = Join-Path $InstallDir 'pgsql'
 $pgData = Join-Path $InstallDir 'pgdata'
-$pgArgs = @(
-    '--mode', 'unattended', '--unattendedmodeui', 'none',
-    '--superpassword', $pgSuper,
-    '--servicename', $pgService,
-    '--serverport', $PgPort,
-    '--prefix', $pgDir,
-    '--datadir', $pgData
-)
-$p = Start-Process -FilePath (Get-Payload 'postgresql-*-windows-x64.exe') -ArgumentList $pgArgs -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "El instalador de PostgreSQL termino con codigo $($p.ExitCode)" }
-
 $psql = Join-Path $pgDir 'bin\psql.exe'
 $isReady = Join-Path $pgDir 'bin\pg_isready.exe'
-for ($i = 0; $i -lt 30; $i++) {
-    & $isReady -h localhost -p $PgPort | Out-Null
-    if ($LASTEXITCODE -eq 0) { break }
-    Start-Sleep -Seconds 2
-}
 
-Step 'Creando usuario y base de datos'
-$env:PGPASSWORD = $pgSuper
-Invoke-Native $psql @('-h', 'localhost', '-p', $PgPort, '-U', 'postgres', '-c',
-    "CREATE ROLE plantilla LOGIN PASSWORD '$dbPass';")
-Invoke-Native $psql @('-h', 'localhost', '-p', $PgPort, '-U', 'postgres', '-c',
-    "CREATE DATABASE plantilla_local OWNER plantilla TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C';")
-Remove-Item Env:\PGPASSWORD
+if ($reuse) {
+    Step 'Reutilizando PostgreSQL y la base de datos existentes'
+    if (-not (Get-Service -Name $pgService -ErrorAction SilentlyContinue)) {
+        throw "No existe el servicio $pgService. Desinstala con la opción de borrar datos y vuelve a instalar."
+    }
+    Start-Service $pgService -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 30; $i++) {
+        & $isReady -h localhost -p $PgPort | Out-Null
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep -Seconds 2
+    }
+} else {
+    Step "Instalando PostgreSQL (puerto $PgPort, puede tardar varios minutos)"
+    $pgArgs = @(
+        '--mode', 'unattended', '--unattendedmodeui', 'none',
+        '--superpassword', $pgSuper,
+        '--servicename', $pgService,
+        '--serverport', $PgPort,
+        '--prefix', $pgDir,
+        '--datadir', $pgData
+    )
+    $p = Start-Process -FilePath (Get-Payload 'postgresql-*-windows-x64.exe') -ArgumentList $pgArgs -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "El instalador de PostgreSQL termino con codigo $($p.ExitCode)" }
+
+    for ($i = 0; $i -lt 30; $i++) {
+        & $isReady -h localhost -p $PgPort | Out-Null
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep -Seconds 2
+    }
+
+    Step 'Creando usuario y base de datos'
+    $env:PGPASSWORD = $pgSuper
+    Invoke-Native $psql @('-h', 'localhost', '-p', $PgPort, '-U', 'postgres', '-c',
+        "CREATE ROLE plantilla LOGIN PASSWORD '$dbPass';")
+    Invoke-Native $psql @('-h', 'localhost', '-p', $PgPort, '-U', 'postgres', '-c',
+        "CREATE DATABASE plantilla_local OWNER plantilla TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C';")
+    Remove-Item Env:\PGPASSWORD
+}
 
 Step 'Configurando driver y datasource en WildFly'
 $mod = Join-Path $wf 'modules\org\postgresql\main'
@@ -186,8 +223,10 @@ $ips = @(Get-NetIPAddress -AddressFamily IPv4 |
 $certDir = Join-Path $InstallDir 'certs'
 New-Item -ItemType Directory -Force $certDir | Out-Null
 $hostnames = @('localhost', $env:COMPUTERNAME)
+$caArgs = @{}
+if ($reuseCa) { $caArgs['ReuseCa'] = $true }
 & (Join-Path $PSScriptRoot 'make-certs.ps1') -OutDir $certDir -Ips $ips -Hostnames $hostnames `
-    -KeystorePassword $ksPass -Keytool (Join-Path $jre 'bin\keytool.exe')
+    -KeystorePassword $ksPass -Keytool (Join-Path $jre 'bin\keytool.exe') @caArgs
 
 $cfgDir = Join-Path $wf 'standalone\configuration'
 Copy-Item (Join-Path $certDir 'plantilla.p12') $cfgDir -Force
@@ -256,6 +295,7 @@ if (-not (Wait-Health)) { Write-Warning "El servidor no respondió a tiempo. Rev
 $mainIp = Get-MainIp
 Write-Shortcut $mainIp
 
+$pgInfo = if ($reuse) { '(la de la instalación anterior, se conserva)' } else { $pgSuper }
 $info = Join-Path $InstallDir 'install-info.txt'
 @"
 Plantilla Offline - datos de la instalación
@@ -267,7 +307,7 @@ conectar este equipo con tu nube y descargar tus datos.
 
 Código de configuración: $setupToken   (se pide al crear el administrador)
 Dirección             : https://$mainIp`:8443/plantilla-api/
-Contraseña postgres   : $pgSuper   (puerto $PgPort)
+Contraseña postgres   : $pgInfo   (puerto $PgPort)
 
 iPhone: abrir en Safari http://IP-DE-ESTA-PC:8080/plantilla-api/api/pki/ca
         instalar el perfil y activarlo en Ajustes > General > Información > Certificados de confianza

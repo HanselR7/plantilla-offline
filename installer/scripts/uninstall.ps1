@@ -29,6 +29,8 @@ function Stop-ServiceHard([string]$name, [int]$seconds = 90) {
     }
 }
 
+Unregister-ScheduledTask -TaskName 'PlantillaRegenCert' -Confirm:$false -ErrorAction SilentlyContinue
+
 Step 'Deteniendo el servidor'
 Stop-ServiceHard $svcName
 $svcExe = Join-Path $InstallDir "service\$svcName.exe"

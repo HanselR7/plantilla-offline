@@ -1,6 +1,6 @@
 ; Instalador de Plantilla Offline (Windows 10/11 de 64 bits)
 #define AppName "Plantilla Offline"
-#define AppVersion "1.0.1"
+#define AppVersion "1.0.2"
 
 [Setup]
 ; GUID fijo de la aplicación: NO lo cambies entre versiones (así Windows sabe que es la misma app).
@@ -34,6 +34,8 @@ Source: "..\scripts\install.ps1"; DestDir: "{tmp}\plantilla\scripts"; Flags: del
 Source: "..\scripts\make-certs.ps1"; DestDir: "{tmp}\plantilla\scripts"; Flags: deleteafterinstall ignoreversion
 ; El desinstalador sí se queda en la instalación.
 Source: "..\scripts\uninstall.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "..\scripts\regen-cert.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "..\scripts\make-certs.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 
 [UninstallDelete]
 ; El acceso directo lo crea install.ps1 (con la IP del equipo); aquí se borra al desinstalar.

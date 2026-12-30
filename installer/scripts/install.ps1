@@ -83,6 +83,23 @@ function Write-Shortcut([string]$address) {
     [IO.File]::WriteAllText((Join-Path $desk 'Plantilla Offline.url'), $content)
 }
 
+function Register-RegenTask {
+    $taskName = 'PlantillaRegenCert'
+    $script = Join-Path $InstallDir 'scripts\regen-cert.ps1'
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -InstallDir `"$InstallDir`""
+    $t1 = New-ScheduledTaskTrigger -AtStartup
+    $cls = Get-CimClass -ClassName MSFT_TaskEventTrigger -Namespace Root/Microsoft/Windows/TaskScheduler
+    $t2 = New-CimInstance -CimClass $cls -ClientOnly
+    $t2.Enabled = $true
+    $t2.Subscription = '<QueryList><Query Id="0" Path="Microsoft-Windows-NetworkProfile/Operational"><Select Path="Microsoft-Windows-NetworkProfile/Operational">*[System[Provider[@Name=''Microsoft-Windows-NetworkProfile''] and EventID=10000]]</Select></Query></QueryList>'
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger @($t1, $t2) `
+        -Principal $principal -Settings $settings -Force | Out-Null
+}
+
+# ---------------------------------------------------------------- ACTUALIZACIÓN
 if (Get-Service -Name $svcName -ErrorAction SilentlyContinue) {
     if (-not $Update) { throw "Ya hay una instalación. Vuelve a ejecutar el instalador para actualizarla." }
     Step 'Actualizando la aplicación (los datos se conservan)'
@@ -94,11 +111,14 @@ if (Get-Service -Name $svcName -ErrorAction SilentlyContinue) {
     Copy-Item (Get-Payload 'plantilla-api.war') (Join-Path $dep 'plantilla-api.war')
     Start-Service $svcName
     if (-not (Wait-Health)) { Write-Warning "El servidor no respondió a tiempo. Revisa $wfU\standalone\log\server.log" }
+    Register-RegenTask
+    & (Join-Path $InstallDir 'scripts\regen-cert.ps1') -InstallDir $InstallDir -Force
     Write-Shortcut (Get-MainIp)
     Write-Host 'Actualización terminada.' -ForegroundColor Green
     exit 0
 }
 
+# ---------------------------------------------------------------- INSTALACIÓN NUEVA
 Step 'Preparando carpetas y secretos'
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 $pgSuper = New-Secret
@@ -159,9 +179,9 @@ $cli = Join-Path $wf 'bin\jboss-cli.bat'
 Invoke-Native $cli @("--file=$(Join-Path $jbossCfgDir 'datasource.cli')")
 
 Step 'Generando autoridad certificadora y certificado HTTPS'
-$ips = Get-NetIPAddress -AddressFamily IPv4 |
+$ips = @(Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' } |
-    Select-Object -ExpandProperty IPAddress
+    Select-Object -ExpandProperty IPAddress)
 $certDir = Join-Path $InstallDir 'certs'
 New-Item -ItemType Directory -Force $certDir | Out-Null
 $hostnames = @('localhost', $env:COMPUTERNAME)
@@ -177,6 +197,10 @@ Remove-Item (Join-Path $certDir 'plantilla.p12'), (Join-Path $certDir 'plantilla
 # ca.p12 (clave privada de la CA): solo SYSTEM y administradores.
 Invoke-Native 'icacls.exe' @($certDir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F')
 Invoke-Native $cli @("--file=$(Join-Path $jbossCfgDir 'https.cli')")
+
+# IPs con las que se hizo el certificado (la tarea programada las compara al arrancar).
+Set-Content -Path (Join-Path $certDir 'ips.txt') -Value (($ips | Sort-Object) -join ',') -Encoding ascii
+Register-RegenTask
 
 Step 'Desplegando la aplicación'
 Copy-Item (Get-Payload 'plantilla-api.war') (Join-Path $wf 'standalone\deployments\plantilla-api.war')
@@ -244,6 +268,7 @@ Contraseña postgres   : $pgSuper   (puerto $PgPort)
 
 iPhone: abrir en Safari http://IP-DE-ESTA-PC:8080/plantilla-api/api/pki/ca
         instalar el perfil y activarlo en Ajustes > General > Información > Certificados de confianza
+        y entrar por https://IP-DE-ESTA-PC:8443/plantilla-api/
 "@ | Set-Content -Path $info -Encoding utf8
 Invoke-Native 'icacls.exe' @($info, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F')
 

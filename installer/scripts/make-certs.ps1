@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string[]]$Ips,
     [Parameter(Mandatory)][string]$KeystorePassword,
     [string[]]$Hostnames = @('localhost'),
-    [string]$Keytool = 'keytool.exe'
+    [string]$Keytool = 'keytool.exe',
+    [switch]$ReuseCa
 )
 $ErrorActionPreference = 'Stop'
 
@@ -23,13 +24,18 @@ $srvP12 = Join-Path $OutDir 'plantilla.p12'
 $caCrt = Join-Path $OutDir 'plantilla-ca.crt'
 $csr = Join-Path $OutDir 'server.csr'
 $srvCrt = Join-Path $OutDir 'server.crt'
-foreach ($f in $caP12, $srvP12, $caCrt, $csr, $srvCrt) { Remove-Item $f -ErrorAction SilentlyContinue }
+$old = @($srvP12, $caCrt, $csr, $srvCrt)
+if (-not $ReuseCa) { $old += $caP12 }
+foreach ($f in $old) { Remove-Item $f -ErrorAction SilentlyContinue }
 
 # La CA usa la misma clave que el keystore solo por simplicidad; ca.p12 NO se distribuye.
-Invoke-Keytool @('-genkeypair', '-alias', 'plantilla-ca', '-keyalg', 'RSA', '-keysize', '2048',
-    '-validity', '3650', '-keystore', $caP12, '-storetype', 'PKCS12', '-storepass', $KeystorePassword,
-    '-dname', 'CN=plantilla-offline-server-CA', '-ext', 'bc:c', '-ext', 'ku:c=keyCertSign,cRLSign')
-
+if ($ReuseCa) {
+    if (-not (Test-Path $caP12)) { throw "No existe ${caP12}: no se puede reutilizar la CA" }
+} else {
+    Invoke-Keytool @('-genkeypair', '-alias', 'plantilla-ca', '-keyalg', 'RSA', '-keysize', '2048',
+        '-validity', '3650', '-keystore', $caP12, '-storetype', 'PKCS12', '-storepass', $KeystorePassword,
+        '-dname', 'CN=plantilla-offline-server-CA', '-ext', 'bc:c', '-ext', 'ku:c=keyCertSign,cRLSign')
+}
 Invoke-Keytool @('-exportcert', '-alias', 'plantilla-ca', '-keystore', $caP12,
     '-storepass', $KeystorePassword, '-file', $caCrt, '-rfc')
 

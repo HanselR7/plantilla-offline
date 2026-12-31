@@ -1,46 +1,39 @@
-# Crear un proyecto nuevo con la plantilla
+## Despliegue y operación (lo aprendido)
 
-## 1. Copiar y renombrar
+### Orden al cambiar código
 
-- [ ] Copiar la carpeta `plantilla-offline` con otro nombre y borrar `.git`; iniciar un repositorio nuevo
-- [ ] Paquete Java: renombrar `com.plantilla.offline` (IntelliJ: Refactor > Rename en el paquete)
-- [ ] groupId y artifactId en los `pom.xml` (padre y 5 módulos)
-- [ ] Nombre del WAR y contexto: `<finalName>plantilla-api</finalName>` en `bootstrap/pom.xml`
-- [ ] Si cambia el contexto, cambiar `/plantilla-api` en: `appConfig.ts`, `urlUtils.ts`, `discovery.ts`, `vite.config.ts` (denylist), Dockerfile y scripts del instalador
-- [ ] Instalador: versión de la app y AppId definidos por proyecto
+1. **Backend:** compilar y redesplegar **también la nube** (`gcloud run deploy ...`). Si la nube no tiene el código nuevo (por ejemplo un `SyncHandler` nuevo), el local no puede sincronizar ese tipo y recibe "Tipo desconocido".
+2. **Instalador:** `build-war.ps1` → comprobar que `installer\payload\plantilla-api.war` tenga fecha de hoy → compilar en Inno Setup → instalar encima (actualización).
+3. Probar scripts `.ps1` antes de compilar: `[System.Management.Automation.Language.Parser]::ParseFile(...)` no debe devolver errores.
+4. Los scripts instalados (`uninstall.ps1`, `regen-cert.ps1`) son copias del `.exe`: un cambio solo aplica con el `.exe` nuevo instalado **antes** de probar.
 
-## 2. Identidad visual y PWA
+### Secretos de la nube
 
-- [ ] `vite.config.ts`: name, short_name, theme_color
-- [ ] `public/pwa-192.png` y `pwa-512.png` con el logo
-- [ ] Título en `index.html` y en `App.tsx`
-- [ ] Colores en `styles/abstracts/_variables.scss` y `app/theme.ts`
+- La clave de la BD vive en Secret Manager (`plantilla-db-password`), no en `cloud-env.yaml`.
+- Despliegue: `--update-secrets "PLANTILLA_DB_PASSWORD=plantilla-db-password:latest"`.
+- `PLANTILLA_CORS_ORIGINS=*` solo en la nube. En los locales, lista explícita o vacío.
+- Nunca pegar tokens ni claves en chats ni capturas. Si se filtra un `syncToken`, revocarlo en "Equipos".
 
-## 3. Datos
+### Flujos de primer uso
 
-- [ ] Nombres de base: `plantilla_local` y `plantilla_cloud` (migraciones, instalador, `datasource.cli`)
-- [ ] Borrar el ejemplo `Nota` (ver sección 4) cuando ya no haga falta
-- [ ] Nombre de la instalación por defecto en `V4__installation.sql`
-- [ ] Certificado HTTPS: plantilla.p12, su clave y la IP/dominio del servidor (installer/jboss/https.cli)
+- **Servidor local nuevo:** abrir la dirección del acceso directo → pide el código de configuración (está en `install-info.txt`) → crear admin, o "Ya tengo una nube con usuarios" (URL + admin de la nube, sin código).
+- **Recuperación tras formatear:** instalar → "Ya tengo una nube con usuarios" → entra con tu usuario de la nube; las notas bajan solas. Revocar el equipo viejo en "Equipos" (visible solo en el front de la nube).
+- **Reconectar un equipo revocado:** icono de nube del servidor local → admin de la nube. No borra usuarios.
+- **Cliente (celular):** el asistente → Cliente → escanear QR. Hereda la nube del servidor local.
 
-## 4. Añadir un modelo nuevo (receta)
+### iPhone / HTTPS
 
-Backend, por cada modelo `X`:
+1. Descargar la CA desde **Safari** (no Firefox): `http://IP:8080/plantilla-api/api/pki/ca`.
+2. Instalar el perfil en Ajustes.
+3. Activarlo en Ajustes → General → Información → Ajustes de certificados de confianza.
+4. Entrar siempre por **`https://IP:8443/plantilla-api/`**.
 
-1. Migración `V<n>__x.sql`: columnas de negocio + `sync_version`, `updated_at`, `deleted_at` + trigger `sync_touch()`
-2. `domain/x/X.java` (Lombok `@Data`)
-3. `application/x/`: `XRepository`, `XUseCase`, `XService`
-4. `adapter-out-persistence/x/`: `XEntity extends BaseEntity`, `XJpaRepository` (con `outbox.record`), `XSyncHandler`
-5. `adapter-in-rest`: `XDto`, `XResource`
-6. `UseCaseConfig`: un `@Produces` para `XUseCase`
+- El navegador guarda los ajustes **por dirección**: con otra IP reaparece el asistente. Recomendado: **IP fija o reservada en el router**.
+- El certificado se regenera solo si cambia la IP (tarea `PlantillaRegenCert`, log en `C:\PlantillaOffline\regen-cert.log`); esperar al mensaje "Certificado regenerado" antes de abrir el acceso directo.
 
-Frontend, por cada modelo:
+### Instalador
 
-1. `features/x/`: `types.ts`, `xApi.ts` (con `snapshotDb` y `applyPending`), `useX.ts`, página y formulario
-2. Registrar la página en `App.tsx`
-
-## 5. Probar
-
-- [ ] Backend compila: `mvn clean package`
-- [ ] Sincronización: crear dato en local, ver que llega a la nube, editarlo en la nube, ver que baja
-- [ ] Offline: apagar servidor, crear y editar, reconectar
+- Instalación nueva, actualización (ejecutar el `.exe` encima) y reinstalar conservando datos (desinstalar con **No**) están soportadas.
+- Desinstalar con **Sí** borra todo, incluida PostgreSQL. El registro queda en `%TEMP%\plantilla-uninstall.log`.
+- Si el desinstalador deja algo: `sc.exe delete PlantillaServer` / `plantilla-postgres`, reiniciar y borrar `C:\PlantillaOffline`.
+- GUID de Inno (`AppId`): no cambiarlo nunca.

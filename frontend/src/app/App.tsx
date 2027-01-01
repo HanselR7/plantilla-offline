@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Layout, Popconfirm, Typography } from 'antd'
+import { Badge, Button, Layout, Popconfirm, Typography } from 'antd'
 import { ApartmentOutlined, CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, WarningOutlined } from '@ant-design/icons'
 import { logout } from '../core/auth/authApi'
 import { useCurrentSession } from '../core/auth/useCurrentSession'
@@ -17,6 +17,7 @@ import { ChangePasswordModal } from '../features/auth/ChangePasswordModal'
 import { AdminUsersModal } from '../features/auth/AdminUsersModal'
 import { SyncClientsModal } from '../features/setup/SyncClientsModal'
 import { OutboxModal } from '../features/setup/OutboxModal'
+import { useOutboxAlert } from '../core/sync/useOutboxAlert'
 
 const { Header, Content } = Layout
 
@@ -36,11 +37,13 @@ export default function App() {
 
     const isAdmin = current?.session.user.role === 'ADMIN'
 
+
     useEffect(() => start(), [start])
     useOfflineSync()
 
     const connectionMode = useConnectionStore((s) => s.mode)
     const canLinkCloud = role === 'server' && isAdmin && connectionMode === 'local' && !isCloudServer
+    const outboxAlert = useOutboxAlert(current?.apiUrl ?? null, canLinkCloud)
 
     useEffect(() => {
         if (canLinkCloud && cloudUrlOfServer === null) {
@@ -83,9 +86,11 @@ export default function App() {
                             onClick={() => setCloudOpen(true)} />
                     )}
                     {canLinkCloud && (
-                        <Button type="text" title="Cola de envío a la nube"
-                            icon={<WarningOutlined style={{ color: '#fff' }} />}
-                            onClick={() => setOutboxOpen(true)} />
+                        <Badge dot={outboxAlert !== 'none'} color={outboxAlert === 'error' ? 'red' : 'orange'} offset={[-6, 6]}>
+                            <Button type="text" title="Cola de envío a la nube"
+                                icon={<WarningOutlined style={{ color: '#fff' }} />}
+                                onClick={() => setOutboxOpen(true)} />
+                        </Badge>
                     )}
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.username}</Typography.Text>
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.role}</Typography.Text>
@@ -121,7 +126,7 @@ export default function App() {
             <AdminUsersModal apiUrl={current.apiUrl} open={usersOpen} onClose={() => setUsersOpen(false)} />
             <ConnectCloudModal open={cloudOpen} onClose={() => setCloudOpen(false)} />
             <SyncClientsModal apiUrl={current.apiUrl} open={clientsOpen} onClose={() => setClientsOpen(false)} />
-            <OutboxModal apiUrl={current.apiUrl} open={outboxOpen} onClose={() => setOutboxOpen(false)} />
+            <OutboxModal apiUrl={current.apiUrl} open={outboxOpen} onClose={() => setOutboxOpen(false)} onReconnect={() => setCloudOpen(true)} />
         </Layout>
     )
 }

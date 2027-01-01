@@ -8,6 +8,7 @@ interface Props {
     apiUrl: string
     open: boolean
     onClose: () => void
+    onReconnect: () => void
 }
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—')
@@ -18,7 +19,7 @@ function status(i: OutboxItem) {
     return <Tag>Pendiente</Tag>
 }
 
-export function OutboxModal({ apiUrl, open, onClose }: Props) {
+export function OutboxModal({ apiUrl, open, onClose, onReconnect }: Props) {
     const { message } = useApp()
     const [rows, setRows] = useState<OutboxItem[]>([])
     const [error, setError] = useState<string | null>(null)
@@ -53,6 +54,8 @@ export function OutboxModal({ apiUrl, open, onClose }: Props) {
         }
     }
 
+    const needsReconnect = rows.some((i) => /HTTP 40[13]/.test(i.lastError ?? ''))
+
     return (
         <Modal
             title="Cola de envío a la nube"
@@ -72,6 +75,19 @@ export function OutboxModal({ apiUrl, open, onClose }: Props) {
                 style={{ marginBottom: 16 }}
                 title="Aquí están los cambios de este equipo que aún no llegaron a la nube. «Descartar» los borra de la cola: ese cambio no se subirá nunca."
             />
+            {needsReconnect && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    title="La nube no reconoce a este equipo (pudo haber sido revocado). Mientras no se reconecte, nada de lo pendiente se subirá."
+                    action={
+                        <Button size="small" type="primary" onClick={() => { onClose(); onReconnect() }}>
+                            Reconectar con la nube
+                        </Button>
+                    }
+                />
+            )}
             {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
             <Table<OutboxItem>
                 rowKey="id"

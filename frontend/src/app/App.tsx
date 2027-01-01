@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Layout, Popconfirm, Typography } from 'antd'
-import { ApartmentOutlined, CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, WarningOutlined } from '@ant-design/icons'
 import { logout } from '../core/auth/authApi'
 import { useCurrentSession } from '../core/auth/useCurrentSession'
 import { useSettingsStore } from '../core/config/useSettingsStore'
@@ -16,6 +16,7 @@ import { PendingBadge } from '../shared/components/PendingBadge'
 import { ChangePasswordModal } from '../features/auth/ChangePasswordModal'
 import { AdminUsersModal } from '../features/auth/AdminUsersModal'
 import { SyncClientsModal } from '../features/setup/SyncClientsModal'
+import { OutboxModal } from '../features/setup/OutboxModal'
 
 const { Header, Content } = Layout
 
@@ -31,6 +32,7 @@ export default function App() {
     const [clientsOpen, setClientsOpen] = useState(false)
     const serverMode = useConnectionStore((s) => s.server?.mode)
     const isCloudServer = serverMode?.toUpperCase() === 'CLOUD'
+    const [outboxOpen, setOutboxOpen] = useState(false)
 
     const isAdmin = current?.session.user.role === 'ADMIN'
 
@@ -80,6 +82,11 @@ export default function App() {
                             icon={<CloudUploadOutlined style={{ color: '#fff' }} />}
                             onClick={() => setCloudOpen(true)} />
                     )}
+                    {canLinkCloud && (
+                        <Button type="text" title="Cola de envío a la nube"
+                            icon={<WarningOutlined style={{ color: '#fff' }} />}
+                            onClick={() => setOutboxOpen(true)} />
+                    )}
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.username}</Typography.Text>
                     <Typography.Text style={{ color: '#fff' }}>{current.session.user.role}</Typography.Text>
                     {isAdmin && (
@@ -114,6 +121,7 @@ export default function App() {
             <AdminUsersModal apiUrl={current.apiUrl} open={usersOpen} onClose={() => setUsersOpen(false)} />
             <ConnectCloudModal open={cloudOpen} onClose={() => setCloudOpen(false)} />
             <SyncClientsModal apiUrl={current.apiUrl} open={clientsOpen} onClose={() => setClientsOpen(false)} />
+            <OutboxModal apiUrl={current.apiUrl} open={outboxOpen} onClose={() => setOutboxOpen(false)} />
         </Layout>
     )
 }

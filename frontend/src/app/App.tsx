@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Badge, Button, Layout, Popconfirm, Typography } from 'antd'
-import { ApartmentOutlined, CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, WarningOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, ApiOutlined, CloudUploadOutlined, KeyOutlined, LogoutOutlined, SettingOutlined, TeamOutlined, WarningOutlined } from '@ant-design/icons'
 import { logout } from '../core/auth/authApi'
 import { useCurrentSession } from '../core/auth/useCurrentSession'
 import { useSettingsStore } from '../core/config/useSettingsStore'
@@ -18,6 +18,7 @@ import { AdminUsersModal } from '../features/auth/AdminUsersModal'
 import { SyncClientsModal } from '../features/setup/SyncClientsModal'
 import { OutboxModal } from '../features/setup/OutboxModal'
 import { useOutboxAlert } from '../core/sync/useOutboxAlert'
+import { ConnectionInfoModal } from '../features/setup/ConnectionInfoModal'
 
 const { Header, Content } = Layout
 
@@ -34,6 +35,7 @@ export default function App() {
     const serverMode = useConnectionStore((s) => s.server?.mode)
     const isCloudServer = serverMode?.toUpperCase() === 'CLOUD'
     const [outboxOpen, setOutboxOpen] = useState(false)
+    const [connOpen, setConnOpen] = useState(false)
 
     const isAdmin = current?.session.user.role === 'ADMIN'
 
@@ -102,6 +104,8 @@ export default function App() {
                         <Button type="text" title="Equipos registrados" icon={<ApartmentOutlined style={{ color: '#fff' }} />}
                             onClick={() => setClientsOpen(true)} />
                     )}
+                    <Button type="text" title="Conexión" icon={<ApiOutlined style={{ color: '#fff' }} />}
+                        onClick={() => setConnOpen(true)} />
                     <Button type="text" title="Cambiar contraseña" icon={<KeyOutlined style={{ color: '#fff' }} />}
                         onClick={() => setPwdOpen(true)} />
                     <Button
@@ -127,6 +131,7 @@ export default function App() {
             <ConnectCloudModal open={cloudOpen} onClose={() => setCloudOpen(false)} />
             <SyncClientsModal apiUrl={current.apiUrl} open={clientsOpen} onClose={() => setClientsOpen(false)} />
             <OutboxModal apiUrl={current.apiUrl} open={outboxOpen} onClose={() => setOutboxOpen(false)} onReconnect={() => setCloudOpen(true)} />
+            <ConnectionInfoModal open={connOpen} onClose={() => setConnOpen(false)} />
         </Layout>
     )
 }

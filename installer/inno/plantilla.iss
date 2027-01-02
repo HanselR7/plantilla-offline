@@ -1,6 +1,6 @@
 ; Instalador de Plantilla Offline (Windows 10/11 de 64 bits)
 #define AppName "Plantilla Offline"
-#define AppVersion "1.0.4"
+#define AppVersion "1.0.5"
 
 [Setup]
 ; GUID fijo de la aplicación: NO lo cambies entre versiones (así Windows sabe que es la misma app).

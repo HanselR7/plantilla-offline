@@ -10,7 +10,11 @@ export interface Discovered {
     health: ServerHealth
 }
 
-const urlFor = (host: string) => `http://${host}:8080${API_PATH}`
+/** Usa el protocolo de la página: una página https no puede llamar a http (contenido mixto). */
+const urlFor = (host: string) =>
+    window.location.protocol === 'https:'
+        ? `https://${host}:8443${API_PATH}`
+        : `http://${host}:8080${API_PATH}`
 
 async function tryUrl(apiUrl: string): Promise<Discovered | null> {
     const health = await checkHealth(apiUrl, 1200)
@@ -87,4 +91,15 @@ export async function discoverServer(opts: DiscoveryOptions = {}): Promise<Disco
     }
 
     return null
+}
+
+/** Busca, sin escanear la red, al servidor con ese installationId en direcciones conocidas. */
+export async function rediscoverKnown(serverId: string): Promise<Discovered | null> {
+    const candidates = [
+        detectEmbeddedApiUrl(),
+        localStorage.getItem(LAST_KEY),
+        ...['servidor.local', 'plantilla.local'].map(urlFor),
+    ].filter((u): u is string => Boolean(u))
+    const results = await Promise.all([...new Set(candidates)].map(tryUrl))
+    return results.find((r) => r?.health.server?.installationId === serverId) ?? null
 }

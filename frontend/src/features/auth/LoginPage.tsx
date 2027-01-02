@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Form, Input, Typography } from 'antd'
+import { Alert, Button, Card, Form, Input, Space, Typography } from 'antd'
 import { useConnectionStore } from '../../core/connectivity/useConnectionStore'
 import { fetchSetupStatus, login } from '../../core/auth/authApi'
 import type { SetupStatus } from '../../core/auth/authApi'
@@ -27,6 +27,8 @@ export function LoginPage() {
     const [setup, setSetup] = useState<SetupStatus | null>(null)
     const waiting = Boolean(setup?.waitingForUsers)
     const usersReady = setup?.needsSetup === false
+    const [slow, setSlow] = useState(false)
+    const [skipWait, setSkipWait] = useState(false)
 
     useEffect(() => {
         if (!apiUrl) return
@@ -45,6 +47,16 @@ export function LoginPage() {
         }, 3000)
         return () => clearInterval(timer)
     }, [apiUrl, waiting])
+
+    // Si la descarga de usuarios tarda más de 60 s, se avisa y se ofrecen salidas.
+    useEffect(() => {
+        if (!waiting) {
+            const t = setTimeout(() => setSlow(false), 0)
+            return () => clearTimeout(t)
+        }
+        const t = setTimeout(() => setSlow(true), 60000)
+        return () => clearTimeout(t)
+    }, [waiting])
 
     // Entrada automática con las credenciales de la nube que se escribieron en el asistente.
     // Pocos intentos y espaciados: los usuarios llegan por lotes y el login tiene límite de fallos.
@@ -87,7 +99,7 @@ export function LoginPage() {
         }
     }
 
-    if (apiUrl && waiting) {
+    if (apiUrl && waiting && !skipWait) {
         return (
             <div className="login-page">
                 <Card>
@@ -97,6 +109,28 @@ export function LoginPage() {
                         showIcon
                         title="Descargando los usuarios de la nube. En unos segundos entrarás con tu cuenta."
                     />
+                    {slow && (
+                        <Alert
+                            style={{ marginTop: 16 }}
+                            type="warning"
+                            showIcon
+                            title="Está tardando más de lo normal. Revisa que haya internet y que la nube responda. Si se reinstaló este equipo y ya tenía datos, también puede ayudar reintentar."
+                            action={
+                                <Space>
+                                    <Button size="small" type="primary"
+                                        onClick={() => {
+                                            setSlow(false)
+                                            void fetchSetupStatus(apiUrl).then(setSetup).catch(() => undefined)
+                                        }}>
+                                        Reintentar
+                                    </Button>
+                                    <Button size="small" onClick={() => setSkipWait(true)}>
+                                        Usar otra cuenta
+                                    </Button>
+                                </Space>
+                            }
+                        />
+                    )}
                 </Card>
             </div>
         )

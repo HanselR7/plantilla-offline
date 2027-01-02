@@ -26,14 +26,14 @@ export async function resolveConnection(): Promise<ConnectionState> {
     if (role !== 'cloud' && localUrl) {
         const local = await checkHealth(localUrl)
         if (local) {
-            if (role === 'client') {
-                // El cliente hereda la nube del servidor y recuerda su identidad.
+            // El navegador hereda la nube del servidor (cliente y servidor) y, si es cliente, recuerda su identidad.
+            if (role === 'client' || role === 'server') {
                 if (local.server?.cloudUrl !== undefined) {
                     useSettingsStore.getState().setCloudUrl(local.server.cloudUrl)
                 }
-                if (local.server?.installationId) {
-                    useSettingsStore.getState().setServerId(local.server.installationId)
-                }
+            }
+            if (role === 'client' && local.server?.installationId) {
+                useSettingsStore.getState().setServerId(local.server.installationId)
             }
             return { mode: 'local', apiUrl: localUrl, server: local.server }
         }

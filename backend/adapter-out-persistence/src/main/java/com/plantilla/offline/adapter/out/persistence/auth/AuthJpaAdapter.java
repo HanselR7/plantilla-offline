@@ -223,6 +223,7 @@ public class AuthJpaAdapter implements AuthRepository {
         em.createNativeQuery("delete from outbox where aggregate_type = 'user'").executeUpdate();
         em.createNativeQuery("delete from auth_session").executeUpdate();
         em.createNativeQuery("delete from app_user").executeUpdate();
+        em.createNativeQuery("delete from sync_state where entity_type = 'user'").executeUpdate();
     }
 
     /** Encola el estado actual del usuario para subirlo a la nube (solo actúa en modo LOCAL). */

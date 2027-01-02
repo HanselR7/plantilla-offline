@@ -1,8 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Form, Input, Typography } from 'antd'
 import { useConnectionStore } from '../../core/connectivity/useConnectionStore'
-import { useEffect, useState } from 'react'  // suma useEffect
 import { fetchSetupStatus, login } from '../../core/auth/authApi'
 import type { SetupStatus } from '../../core/auth/authApi'
+import { clearPendingLogin, peekPendingLogin } from '../../core/auth/pendingLogin'
 import { FirstAdminForm } from './FirstAdminForm'
 import './LoginPage.scss'
 
@@ -25,6 +26,7 @@ export function LoginPage() {
     const [error, setError] = useState<string | null>(null)
     const [setup, setSetup] = useState<SetupStatus | null>(null)
     const waiting = Boolean(setup?.waitingForUsers)
+    const usersReady = setup?.needsSetup === false
 
     useEffect(() => {
         if (!apiUrl) return
@@ -35,6 +37,7 @@ export function LoginPage() {
         return () => { cancelled = true }
     }, [apiUrl])
 
+    // Mientras bajan los usuarios de la nube, se sondea cada 3 s.
     useEffect(() => {
         if (!apiUrl || !waiting) return
         const timer = setInterval(() => {
@@ -42,6 +45,34 @@ export function LoginPage() {
         }, 3000)
         return () => clearInterval(timer)
     }, [apiUrl, waiting])
+
+    // Entrada automática con las credenciales de la nube que se escribieron en el asistente.
+    // Pocos intentos y espaciados: los usuarios llegan por lotes y el login tiene límite de fallos.
+    useEffect(() => {
+        if (!apiUrl || !usersReady) return
+        const creds = peekPendingLogin()
+        if (!creds) return
+        let stopped = false
+        let tries = 0
+        let timer: ReturnType<typeof setTimeout>
+        const attempt = async () => {
+            if (stopped) return
+            try {
+                await login(apiUrl, creds.username, creds.password)
+                clearPendingLogin()
+                return
+            } catch {
+                // puede que su usuario aún no haya bajado
+            }
+            if (++tries < 4) timer = setTimeout(() => void attempt(), 5000)
+            else clearPendingLogin()
+        }
+        timer = setTimeout(() => void attempt(), 0)
+        return () => {
+            stopped = true
+            clearTimeout(timer)
+        }
+    }, [apiUrl, usersReady])
 
     const onFinish = async (values: Values) => {
         if (!apiUrl) return
@@ -56,7 +87,7 @@ export function LoginPage() {
         }
     }
 
-    if (apiUrl && setup?.waitingForUsers) {
+    if (apiUrl && waiting) {
         return (
             <div className="login-page">
                 <Card>
@@ -64,7 +95,7 @@ export function LoginPage() {
                     <Alert
                         type="info"
                         showIcon
-                        title="Descargando los usuarios de la nube. En unos segundos podrás iniciar sesión con tu cuenta."
+                        title="Descargando los usuarios de la nube. En unos segundos entrarás con tu cuenta."
                     />
                 </Card>
             </div>
@@ -72,13 +103,7 @@ export function LoginPage() {
     }
 
     if (apiUrl && setup?.needsSetup) {
-        return (
-            <FirstAdminForm
-                apiUrl={apiUrl}
-                tokenRequired={setup.tokenRequired}
-                onConnected={() => void fetchSetupStatus(apiUrl).then(setSetup)}
-            />
-        )
+        return <FirstAdminForm apiUrl={apiUrl} tokenRequired={setup.tokenRequired} />
     }
 
     return (

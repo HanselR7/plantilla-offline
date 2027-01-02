@@ -1,22 +1,26 @@
 import { useCallback, useState } from 'react'
-import { Alert, Button, Card, Form, Input, Typography } from 'antd'
+import { Alert, Button, Card, Form, Input, Modal, Progress, Radio, Typography } from 'antd'
+import useApp from 'antd/es/app/useApp'
 import { useSettingsStore } from '../../core/config/useSettingsStore'
 import type { AppRole } from '../../core/config/useSettingsStore'
 import { appConfig } from '../../core/config/appConfig'
 import { detectEmbeddedApiUrl, normalizeCloudUrl, normalizeLocalUrl } from '../../core/config/urlUtils'
 import { useConnectionStore } from '../../core/connectivity/useConnectionStore'
-import { redeemPairingCode } from './pairingApi'
-import './SetupWizard.scss'
-import useApp from 'antd/es/app/useApp'
 import { discoverServer, rememberServer } from '../../core/connectivity/discovery'
-import { Modal, Progress } from 'antd'
+import { fetchSetupStatus } from '../../core/auth/authApi'
+import { setPendingLogin } from '../../core/auth/pendingLogin'
+import { redeemPairingCode } from './pairingApi'
 import { QrScanner } from './QrScanner'
 import { parsePairingQr } from './pairingQr'
+import './SetupWizard.scss'
 
 interface FormValues {
     localUrl?: string
     cloudUrl?: string
     pairCode?: string
+    hasCloud?: 'yes' | 'no'
+    cloudUser?: string
+    cloudPass?: string
 }
 
 const OPTIONS: { role: AppRole; title: string; text: string }[] = [
@@ -38,14 +42,22 @@ const OPTIONS: { role: AppRole; title: string; text: string }[] = [
 ]
 
 const isHttpUrl = (value: string) => /^https?:\/\/\S+$/i.test(value.trim())
+const urlRule = {
+    validator: (_: unknown, value: string | undefined) =>
+        !value || isHttpUrl(value)
+            ? Promise.resolve()
+            : Promise.reject(new Error('Debe empezar con http:// o https://')),
+}
 
 export function SetupWizard() {
-    const { message } = useApp();
+    const { message } = useApp()
     const configure = useSettingsStore((s) => s.configure)
     const [role, setRole] = useState<AppRole | null>(null)
     const [form] = Form.useForm<FormValues>()
+    const hasCloud = Form.useWatch('hasCloud', form)
     const embeddedUrl = detectEmbeddedApiUrl()
     const [searching, setSearching] = useState(false)
+    const [submitting, setSubmitting] = useState(false)
     const [step, setStep] = useState('')
     const [progress, setProgress] = useState(0)
     const [subnet, setSubnet] = useState('')
@@ -68,6 +80,23 @@ export function SetupWizard() {
         }
     }
 
+    /** Servidor local: si tiene nube, lo conecta aquí mismo y deja la sesión lista para entrar sola. */
+    const connectServerCloud = async (localUrl: string, values: FormValues): Promise<string> => {
+        const cloudUrl = normalizeCloudUrl(values.cloudUrl ?? '')
+        const status = await fetchSetupStatus(localUrl)
+        if (status.needsSetup) {
+            const res = await fetch(`${localUrl}/cloud/connect-initial`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cloudUrl, username: values.cloudUser, password: values.cloudPass }),
+            })
+            if (!res.ok) throw new Error((await res.text()) || `Error ${res.status}`)
+            setPendingLogin(values.cloudUser ?? '', values.cloudPass ?? '')
+        }
+        // Si el servidor ya tenía usuarios, solo se recuerda la URL y se va al login normal.
+        return cloudUrl
+    }
+
     const onFinish = async (values: FormValues) => {
         if (!role) return
         let cloudUrl = values.cloudUrl?.trim() ? normalizeCloudUrl(values.cloudUrl) : null
@@ -75,7 +104,23 @@ export function SetupWizard() {
         let deviceId: string | null = null
         let deviceToken: string | null = null
 
-        if (role === 'server') localUrl = embeddedUrl ?? appConfig.defaultLocalUrl
+        if (role === 'server') {
+            localUrl = embeddedUrl ?? appConfig.defaultLocalUrl
+            cloudUrl = null
+            if (values.hasCloud === 'yes') {
+                setSubmitting(true)
+                try {
+                    cloudUrl = await connectServerCloud(localUrl, values)
+                } catch (e) {
+                    void message.error(
+                        e instanceof TypeError ? 'No hay conexión con el servidor local' : (e as Error).message,
+                    )
+                    return
+                } finally {
+                    setSubmitting(false)
+                }
+            }
+        }
 
         if (role === 'client') {
             localUrl = normalizeLocalUrl(values.localUrl ?? '')
@@ -137,14 +182,6 @@ export function SetupWizard() {
                     title="Sin servidor local, la app necesita internet para compartir datos entre dispositivos. Sin internet, los cambios se guardan en este dispositivo y se envían al reconectar."
                 />
             )}
-            {role === 'server' && (
-                <Alert
-                    type="info"
-                    showIcon
-                    style={{ marginBottom: 16 }}
-                    title="El instalador ya configuró la base de datos de este equipo. Solo falta, si quieres sincronizar, la dirección de la nube."
-                />
-            )}
             {role === 'client' && (
                 <Alert
                     type="info"
@@ -153,12 +190,53 @@ export function SetupWizard() {
                     title={
                         embeddedUrl
                             ? 'Detectamos el servidor desde el que abriste esta app. Confirma la dirección o cámbiala.'
-                            : 'Más adelante el servidor se descubrirá solo o con un QR. Por ahora, escribe su dirección.'
+                            : 'Escribe la dirección del servidor, búscalo automáticamente o escanea su QR.'
                     }
                 />
             )}
 
-            <Form form={form} layout="vertical" onFinish={onFinish} initialValues={{ localUrl: embeddedUrl ?? undefined }}>
+            <Form
+                form={form}
+                layout="vertical"
+                onFinish={onFinish}
+                initialValues={{ localUrl: embeddedUrl ?? undefined, hasCloud: 'no' }}
+            >
+                {role === 'server' && (
+                    <>
+                        <Form.Item name="hasCloud" label="¿Este equipo tiene una nube?">
+                            <Radio.Group>
+                                <Radio value="yes">Sí, ya tengo datos en la nube</Radio>
+                                <Radio value="no">No, o lo haré más tarde</Radio>
+                            </Radio.Group>
+                        </Form.Item>
+                        {hasCloud === 'yes' && (
+                            <>
+                                <Alert
+                                    type="info"
+                                    showIcon
+                                    style={{ marginBottom: 16 }}
+                                    title="Usa un administrador de tu nube. Su clave se usa solo ahora y no se guarda. Entrarás con esa misma cuenta."
+                                />
+                                <Form.Item
+                                    name="cloudUrl"
+                                    label="URL de la API en la nube"
+                                    rules={[{ required: true, message: 'La URL de la nube es obligatoria' }, urlRule]}
+                                >
+                                    <Input placeholder="https://mi-api.run.app/plantilla-api/api" />
+                                </Form.Item>
+                                <Form.Item name="cloudUser" label="Usuario administrador de la nube"
+                                    rules={[{ required: true, message: 'Escribe el usuario' }]}>
+                                    <Input autoComplete="off" />
+                                </Form.Item>
+                                <Form.Item name="cloudPass" label="Clave de la nube"
+                                    rules={[{ required: true, message: 'Escribe la clave' }]}>
+                                    <Input.Password autoComplete="off" />
+                                </Form.Item>
+                            </>
+                        )}
+                    </>
+                )}
+
                 {role === 'client' && (
                     <div style={{ marginBottom: 16 }}>
                         <Button onClick={() => void search()} loading={searching}>
@@ -176,7 +254,6 @@ export function SetupWizard() {
                             value={subnet}
                             onChange={(e) => setSubnet(e.target.value)}
                         />
-
                         <Button style={{ marginLeft: 8 }} onClick={() => setScanning(true)}>
                             Escanear QR
                         </Button>
@@ -204,25 +281,22 @@ export function SetupWizard() {
                     </Form.Item>
                 )}
 
-                <Form.Item
-                    name="cloudUrl"
-                    label={role === 'cloud' ? 'URL de la API en la nube' : 'URL de la API en la nube (opcional)'}
-                    rules={[
-                        { required: role === 'cloud', message: 'La URL de la nube es obligatoria' },
-                        {
-                            validator: (_, value: string | undefined) =>
-                                !value || isHttpUrl(value)
-                                    ? Promise.resolve()
-                                    : Promise.reject(new Error('Debe empezar con http:// o https://')),
-                        },
-                    ]}
-                >
-                    <Input placeholder="https://mi-api.run.app/plantilla-api/api" />
-                </Form.Item>
+                {role !== 'server' && (
+                    <Form.Item
+                        name="cloudUrl"
+                        label={role === 'cloud' ? 'URL de la API en la nube' : 'URL de la API en la nube (opcional)'}
+                        rules={[
+                            { required: role === 'cloud', message: 'La URL de la nube es obligatoria' },
+                            urlRule,
+                        ]}
+                    >
+                        <Input placeholder="https://mi-api.run.app/plantilla-api/api" />
+                    </Form.Item>
+                )}
 
                 <div className="setup-wizard__actions">
                     <Button onClick={() => setRole(null)}>Atrás</Button>
-                    <Button type="primary" htmlType="submit">Guardar y continuar</Button>
+                    <Button type="primary" htmlType="submit" loading={submitting}>Guardar y continuar</Button>
                 </div>
             </Form>
             <Modal

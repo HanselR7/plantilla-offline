@@ -64,7 +64,7 @@ try {
     $jre = Join-Path $InstallDir 'jre'
     $cfgDir = Join-Path $InstallDir 'wildfly\standalone\configuration'
     & (Join-Path $PSScriptRoot 'make-certs.ps1') -OutDir $certDir -Ips $ips `
-        -Hostnames @('localhost', $env:COMPUTERNAME) -KeystorePassword $ksPass `
+        -Hostnames @('localhost', $env:COMPUTERNAME, "$($env:COMPUTERNAME).local") -KeystorePassword $ksPass `
         -Keytool (Join-Path $jre 'bin\keytool.exe') -ReuseCa | Out-Null
 
     Stop-ServiceHard $svcName
@@ -74,9 +74,9 @@ try {
     if (-not (Wait-Health)) { Log 'El servidor no respondió tras regenerar el certificado' }
 
     $addr = Get-MainIp
-    $desk = [Environment]::GetFolderPath('CommonDesktopDirectory')
+        $desk = [Environment]::GetFolderPath('CommonDesktopDirectory')
     [IO.File]::WriteAllText((Join-Path $desk 'Plantilla Offline.url'),
-        "[InternetShortcut]`r`nURL=https://$addr`:8443/plantilla-api/`r`n")
+        "[InternetShortcut]`r`nURL=https://$($env:COMPUTERNAME).local`:8443/plantilla-api/`r`n")
 
     Set-Content -Path $ipsFile -Value $current -Encoding ascii
     Log "Certificado regenerado. Dirección principal: $addr"

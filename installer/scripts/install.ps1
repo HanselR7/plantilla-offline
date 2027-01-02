@@ -113,7 +113,7 @@ if (Get-Service -Name $svcName -ErrorAction SilentlyContinue) {
     if (-not (Wait-Health)) { Write-Warning "El servidor no respondió a tiempo. Revisa $wfU\standalone\log\server.log" }
     Register-RegenTask
     & (Join-Path $InstallDir 'scripts\regen-cert.ps1') -InstallDir $InstallDir -Force
-    Write-Shortcut (Get-MainIp)
+    Write-Shortcut "$($env:COMPUTERNAME).local"
     Write-Host 'Actualización terminada.' -ForegroundColor Green
     exit 0
 }
@@ -222,7 +222,7 @@ $ips = @(Get-NetIPAddress -AddressFamily IPv4 |
     Select-Object -ExpandProperty IPAddress)
 $certDir = Join-Path $InstallDir 'certs'
 New-Item -ItemType Directory -Force $certDir | Out-Null
-$hostnames = @('localhost', $env:COMPUTERNAME)
+$hostnames = @('localhost', $env:COMPUTERNAME, "$($env:COMPUTERNAME).local")
 $caArgs = @{}
 if ($reuseCa) { $caArgs['ReuseCa'] = $true }
 & (Join-Path $PSScriptRoot 'make-certs.ps1') -OutDir $certDir -Ips $ips -Hostnames $hostnames `
@@ -293,7 +293,8 @@ Invoke-Native $svcExe @('start')
 Step 'Esperando a que el servidor responda'
 if (-not (Wait-Health)) { Write-Warning "El servidor no respondió a tiempo. Revisa $wf\standalone\log\server.log" }
 $mainIp = Get-MainIp
-Write-Shortcut $mainIp
+$hostName = "$($env:COMPUTERNAME).local"
+Write-Shortcut $hostName
 
 $pgInfo = if ($reuse) { '(la de la instalación anterior, se conserva)' } else { $pgSuper }
 $info = Join-Path $InstallDir 'install-info.txt'
@@ -306,12 +307,13 @@ Después, con sesión iniciada, puedes pulsar el icono de nube para
 conectar este equipo con tu nube y descargar tus datos.
 
 Código de configuración: $setupToken   (se pide al crear el administrador)
-Dirección             : https://$mainIp`:8443/plantilla-api/
+Dirección (nombre)    : https://$hostName`:8443/plantilla-api/
+Dirección (respaldo)  : https://$mainIp`:8443/plantilla-api/
 Contraseña postgres   : $pgInfo   (puerto $PgPort)
 
-iPhone: abrir en Safari http://IP-DE-ESTA-PC:8080/plantilla-api/api/pki/ca
+iPhone: abrir en Safari http://$hostName`:8080/plantilla-api/api/pki/ca
         instalar el perfil y activarlo en Ajustes > General > Información > Certificados de confianza
-        y entrar por https://IP-DE-ESTA-PC:8443/plantilla-api/
+        y entrar por https://$hostName`:8443/plantilla-api/
 "@ | Set-Content -Path $info -Encoding utf8
 Invoke-Native 'icacls.exe' @($info, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F')
 
